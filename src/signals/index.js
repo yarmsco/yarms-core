@@ -34,7 +34,8 @@ async function resolveFinding(id, { status = 'done', metadata = null } = {}) {
     if (!d || !id) return false;
     const patch = { status };
     if (metadata) {
-      const { data: cur } = await d.from('findings').select('metadata').eq('id', id).single();
+      const { data: cur, error: readErr } = await d.from('findings').select('metadata').eq('id', id).single();
+      if (readErr) throw readErr;
       patch.metadata = { ...(cur?.metadata || {}), ...metadata };
     }
     const { data, error } = await d.from('findings').update(patch).eq('id', id).select('id');
