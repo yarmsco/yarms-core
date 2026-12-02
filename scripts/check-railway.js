@@ -1,6 +1,7 @@
 // Do a repo's Railway service settings match its railway.json?
 //
 //   node yarms-core/scripts/check-railway.js <repo dir> [<repo dir> …]
+//   node yarms-core/scripts/check-railway.js --fix <repo dir> [<repo dir> …]
 //
 // WHY (2026-11-26). Railway stops reading railway.json / railway.toml on 2026-12-01
 // ("Existing Config as Code files stop being read on 2026-12-01 (hard cutoff)"). From
@@ -10,7 +11,10 @@
 // so a deploy kills it mid-run (yarms-core lifecycle). The settings were copied into
 // each service on 2026-11-26. railway.json stays in each repo as the record of what
 // they must be, and this compares the two, so a change in one place is not lost.
-// Read-only. Uses the Railway CLI's own login (~/.railway/config.json) and the link in
+// --fix (2026-12-02) copies railway.json onto each service that differs (serviceInstanceUpdate,
+// which changes the setting and redeploys nothing; run without --fix after to confirm). Without it, read-only.
+// The yarms_agents prepaid_insurance install was added to railway.json alone and the service never
+// got it. Uses the Railway CLI's own login (~/.railway/config.json) and the link in
 // each repo (`railway status --json`).
 
 const fs = require('fs');
@@ -47,7 +51,7 @@ async function gql(query) {
   return j.data;
 }
 
-async function check(dir) {
+async function check(dir, { fix = false } = {}) {
   const want = JSON.parse(fs.readFileSync(path.join(dir, 'railway.json'), 'utf8'));
   const st = JSON.parse(execSync('railway status --json', { cwd: dir, encoding: 'utf8' }));
   const env = st.environments.edges.map((e) => e.node).find((e) => e.name === 'production');
@@ -57,18 +61,25 @@ async function check(dir) {
     for (const [file, field] of FIELDS) {
       const w = get(want, file);
       if (w === undefined) continue;
-      if (String(live[field]) !== String(w)) out.push(`${path.basename(dir)} · ${si.serviceName}: ${field} is ${JSON.stringify(live[field])}, railway.json says ${JSON.stringify(w)}`);
+      if (String(live[field]) === String(w)) continue;
+      if (fix) {
+        await gql(`mutation { serviceInstanceUpdate(environmentId: "${env.id}", serviceId: "${si.serviceId}", input: { ${field}: ${field === 'restartPolicyType' ? w : JSON.stringify(w)} }) }`);
+        console.log(`↻ ${path.basename(dir)} · ${si.serviceName}: ${field} set from railway.json`);
+        continue;
+      }
+      out.push(`${path.basename(dir)} · ${si.serviceName}: ${field} is ${JSON.stringify(live[field])}, railway.json says ${JSON.stringify(w)}`);
     }
   }
   return out;
 }
 
 (async () => {
-  const dirs = process.argv.slice(2);
+  const fix = process.argv.includes('--fix');
+  const dirs = process.argv.slice(2).filter((a) => a !== '--fix');
   if (!dirs.length) { console.error('usage: node scripts/check-railway.js <repo dir> …'); process.exit(2); }
   let bad = 0;
   for (const d of dirs) {
-    const diffs = await check(path.resolve(d));
+    const diffs = await check(path.resolve(d), { fix });
     if (diffs.length) { bad += diffs.length; diffs.forEach((x) => console.log(`✗ ${x}`)); }
     else console.log(`✓ ${path.basename(path.resolve(d))}: Railway settings match railway.json`);
   }
