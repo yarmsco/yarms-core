@@ -187,9 +187,14 @@ function record({ model, usage, callType, taskKey }) {
 // Run fn inside a fresh run, finishing it on success. The common case in one line.
 async function withRun(ctx, fn, opts) {
   const run = startRun(ctx, opts);
-  const out = await run.scope(() => fn(run));
-  await run.finish();
-  return out;
+  try {
+    const out = await run.scope(() => fn(run));
+    await run.finish();
+    return out;
+  } catch (err) {
+    await run.finish();
+    throw err;
+  }
 }
 
 // v0.3.0's process-global API. Removed: it is the bug described above. Calling it
