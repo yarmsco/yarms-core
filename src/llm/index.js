@@ -125,7 +125,7 @@ async function generate({ taskKey, model, system, prompt, webSearch = true, maxO
 // Returns { model, content:[{type:'text',text}], usage:{ input_tokens, ... } } so
 // existing call sites + logger.logClaudeCall() need no changes.
 async function create({ taskKey, model, max_tokens = 4096, system, messages, maxRetries = MAX_RETRIES, callType, cache }) {
-  const effModel = await resolveModel(taskKey, model);
+  const effModel = await resolveModel(taskKey, model || 'claude-sonnet-4-6');
   const { generateText } = await _loadSdk();
   const result = await generateText({ model: await _model(effModel), system: systemFor(effModel, system, cache), messages, maxOutputTokens: max_tokens, maxRetries });
   const usage = usageOf(result);
@@ -140,7 +140,7 @@ async function create({ taskKey, model, max_tokens = 4096, system, messages, max
 
 // Document/vision extraction (e.g. a PDF) via the AI SDK's unified file part.
 async function extractFromDocument({ taskKey, model, max_tokens = 2048, system, fileBuffer, mediaType = 'application/pdf', userText, maxRetries = MAX_RETRIES, callType, cache }) {
-  const effModel = await resolveModel(taskKey, model);
+  const effModel = await resolveModel(taskKey, model || 'claude-sonnet-4-6');
   const { generateText } = await _loadSdk();
   const result = await generateText({
     model: await _model(effModel), system: systemFor(effModel, system, cache),
