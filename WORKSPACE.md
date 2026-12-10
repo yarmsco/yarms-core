@@ -265,6 +265,17 @@ the ledger above with a reason, or it is a bug to fix.
   weekly A/B "downgrade candidates" review to Slack, was removed 2026-11-02: JY, "not
   working correctly at all.")* Current default for reasoning/brief tasks: **Claude Sonnet 4.6** (out-rigored Gemini 2.5
   Flash — caught a planted unverifiable fact).
+- **A rule lives in the repo, never only in Claude's memory** (JY, 2026-12-09). Claude
+  Code's memory notes sit on one laptop, unversioned, and **no running agent reads
+  them**, so a rule recorded only there is followed by nobody and checked by nothing.
+  The November 2026 close lookback traced most of its "might hold" findings to exactly
+  that. When JY gives a standing rule or decision, it goes into the repo **in the same
+  commit** as the change it governs: the agent's own `CLAUDE.md`, `AGENT_STANDARDS.md`,
+  a client's `CLAUDE.md` (client facts never in an engine doc), the agent's Decisions
+  table, or this file. A memory note may point to it and keep the why and the history,
+  never be the only copy. Nothing is lost by this; it is what keeps months of decisions
+  from living in one copy on one machine. Month Close Review's lookback and consistency
+  check read the repos, so a rule there is one they can check.
 
 ---
 
