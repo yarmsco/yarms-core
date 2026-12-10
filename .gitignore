@@ -2,3 +2,6 @@ node_modules/
 .env
 *.log
 .DS_Store
+
+# Claude Code session worktrees (WORKSPACE.md, Git: one worktree per session)
+.claude/worktrees/

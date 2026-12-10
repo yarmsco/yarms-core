@@ -206,7 +206,12 @@ through the router.
   behaviour go to a `HISTORY.md` beside it (not auto-loaded), never deleted. Where rules
   go: an agent's or repo's behaviour in its own CLAUDE.md (plus a test where possible); a
   client's in the client's file; cross-project in this file; how JY likes Claude to work
-  in `~/.claude/CLAUDE.md`.
+  in `~/.claude/CLAUDE.md`. **Enforced, not remembered:** `yarms-core/scripts/check-docs.js`
+  fails a commit (shared hooks) and the weekly cloud run (`yarms-control-plane`
+  docs-check → #yarms-bugs) when a CLAUDE.md passes 45 KB, a "CLAUDE.md §x" or
+  "AGENT_STANDARDS §x" reference points at a section that moved, a registered rules file is
+  missing, or code reads a HISTORY.md. A Claude Code hook (`githooks/memory-note-hook.js`)
+  reminds Claude, every time it saves a memory note, that the rule goes in the repo too.
 
 ### Cloud by default — no accidental local state
 
@@ -348,9 +353,19 @@ the ledger above with a reason, or it is a bug to fix.
   over more tabs (2026-10-05); affordances shown, not explained (2026-08-13); say
   "client settings", never "pack" (2026-12-03). Brand assets: `yarms.co/brand/` (SVG
   masters).
-- **Git: no automation exists.** Commit your own work; fetch first; never revert another
-  session's uncommitted changes; check `git log origin/main..HEAD` in its own step right before pushing (another session may
-  have committed since: a push carries every local commit). Never
+- **Git: one worktree per session** (JY, 2026-12-09, after three pushes in a day carried
+  another session's commits and deployed them). A Claude session that will commit to a repo
+  works in its own worktree: `EnterWorktree` (or `git -C <repo> worktree add
+  .claude/worktrees/<topic> -b claude/<topic> origin/main`), so every commit on its branch is
+  its own; `node_modules` is shared from the main checkout and Doppler's folder scope
+  covers it. Ship: `git fetch && git rebase origin/main && git push origin HEAD:main`,
+  then remove the worktree. **The shared hooks enforce it** (`yarms-core/githooks`; install
+  once per machine and after a new clone: `node yarms-core/scripts/install-hooks.js`):
+  pre-push (`scripts/safe-push.js`) refuses a push to main from the shared checkout until
+  the pusher has read the commit list (`SAFE_PUSH_CONFIRM=<short sha>`), and refuses a
+  portal or yarms_agents push while a dispatched run has gone over 10 minutes
+  (`SAFE_PUSH_SKIP_RUNS=1` to override deliberately). Commit your own work; fetch first;
+  never revert another session's uncommitted changes. Never
   leave finished commits unpushed or a checkout behind (JY, 2026-12-02): push in the same
   turn unless a run is in flight, or say why.
 

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Shared pre-push for every Yarms repo on this machine. All the logic is in
+# scripts/safe-push.js; git passes the refs being pushed on stdin.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+exec node "$HERE/../scripts/safe-push.js" "$@"

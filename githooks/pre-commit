@@ -1,0 +1,20 @@
+#!/bin/sh
+# Shared pre-commit for every Yarms repo on this machine (installed by
+# yarms-core/scripts/install-hooks.js, which points core.hooksPath here).
+#  1. The docs check (scripts/check-docs.js) when a doc or code file is staged.
+#  2. The repo's own .githooks/pre-commit, if it has one (yarms-core's WORKSPACE check).
+# Skip deliberately: git commit --no-verify
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(git rev-parse --show-toplevel)"
+if git diff --cached --name-only | grep -qE '\.(md|js|mjs|cjs|ts)$'; then
+  node "$HERE/../scripts/check-docs.js" "$ROOT" || {
+    echo ""
+    echo "Docs check failed: fix the doc (or the reference) before committing."
+    echo "The structure: yarms-core/WORKSPACE.md, \"A CLAUDE.md says what is true now\"."
+    exit 1
+  }
+fi
+if [ -x "$ROOT/.githooks/pre-commit" ] && [ "$ROOT/.githooks" != "$HERE" ]; then
+  (cd "$ROOT" && ./.githooks/pre-commit) || exit 1
+fi
+exit 0

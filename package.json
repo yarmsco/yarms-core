@@ -5,8 +5,9 @@
   "description": "Yarms master rule stack — shared usage logging, registry-driven model routing, and signals for every Yarms client codebase.",
   "main": "src/index.js",
   "scripts": {
-    "test": "node scripts/selftest.js && node scripts/test-lifecycle.js",
+    "test": "node scripts/selftest.js && node scripts/test-lifecycle.js && node scripts/test-check-docs.js",
     "sync:workspace": "node scripts/sync-workspace-contract.js",
+    "check:docs": "node scripts/check-docs.js",
     "verify:workspace": "node scripts/sync-workspace-contract.js --check"
   },
   "dependencies": {
