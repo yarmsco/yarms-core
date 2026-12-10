@@ -200,6 +200,13 @@ through the router.
 - `schema.sql` — the data model.
 - A repo-level `CLAUDE.md` for project-specific conventions (this root file is the
   cross-project layer).
+- **A CLAUDE.md says what is true now** (JY, 2026-12-09: "first class and best practice").
+  It is loaded whole into every session in that folder, so it holds current rules, where
+  things live and live gotchas, tersely. Dated narrative, verifications and superseded
+  behaviour go to a `HISTORY.md` beside it (not auto-loaded), never deleted. Where rules
+  go: an agent's or repo's behaviour in its own CLAUDE.md (plus a test where possible); a
+  client's in the client's file; cross-project in this file; how JY likes Claude to work
+  in `~/.claude/CLAUDE.md`.
 
 ### Cloud by default — no accidental local state
 
