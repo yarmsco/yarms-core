@@ -81,9 +81,14 @@ connect flow happen **in the GUIs** (you, in a browser).
 - [ ] **Stop any local instance** running the same Slack token (two connections fight over
       events + double-fire crons).
 - [ ] Need an external health URL? service → Settings → Networking → **Generate Domain**.
+- [ ] **Railway ignores `railway.json`** (since 2026-12-01): write it as the record, then
+      `node yarms-core/scripts/check-railway.js --fix <repo>` sets the real service config.
+      Start command `node index.js`, never `npm start` (npm swallows SIGTERM, so nothing
+      drains). Set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` in Doppler and wire yarms-core
+      `lifecycle` so a push waits for running work.
 
 ### 6. Observability — all three layers
-- [ ] **Sentry**: create a Node project → copy the DSN → set `SENTRY_DSN` in Railway →
+- [ ] **Sentry**: create a Node project → copy the DSN → add `SENTRY_DSN` to Doppler `prd` (the sync carries it) →
       connect Sentry's Slack app to an alerts channel → **fire a test event and confirm the
       Slack alert lands.**
 - [ ] **Railway → Slack webhook**: Project → Settings → **Webhooks** (NOT "Integrations") →
@@ -112,7 +117,7 @@ connect flow happen **in the GUIs** (you, in a browser).
   hand-copied values while Doppler reported every sync a success; the first secret
   added after that (Rho, 2026-09-29) never arrived, and the next morning's pull failed with
   `RHO_TOKEN_KINETIC is not set`. Target the service; compare the names with
-  `railway variables --kv` after any secrets change.
+  `railway variables --json` (names only — never print the values) after any secrets change.
 - **Phantom tool-calls:** loaded conversation history can make the model *pattern-complete
   fake confirmations* ("Logged/Booked/Saved…") instead of calling the tool. Neutralize the
   bot's prior confirmation lines in any agent that rebuilds Slack history and calls write tools.
@@ -140,7 +145,7 @@ connect flow happen **in the GUIs** (you, in a browser).
 - [ ] Doppler → Railway sync targets **the service** (never Shared); every secret verified live
 - [ ] LLM via the Vercel AI SDK, model behind a `*_MODEL` env (prefer `yarms-core`'s `llm`)
 - [ ] Usage logging to the central `usage_log` from the first LLM call (tagged by
-      `agent` + `call_type` so the Model Efficiency Loop can attribute cost per task)
+      `client` / `agent` / `call_type` / `model`, so spend per task is visible in `usage_log`)
 - [ ] Supabase: dedicated project, RLS on, auto-expose off, least-privilege keys
 - [ ] `ARCHITECTURE.md` + `README.md` + `schema.sql`
 - [ ] depcheck guardrail in CI

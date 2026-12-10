@@ -1,8 +1,9 @@
 # yarms-core — the Master Rule Stack
 
 **Read this first.** `yarms-core` is the shared platform layer every Yarms client
-codebase (`yarms_co_portal`, `nyfta`, `command_center/personal_os`, future clients)
-references instead of reimplementing. It exists so the cross-cutting concerns are
+codebase (`yarms_co_portal`, `yarms_agents`, `yarms-control-plane`, future clients)
+references instead of reimplementing. (`nyfta` and `personal_os` do not depend on it yet;
+each keeps its own usage-logger copy.) It exists so the cross-cutting concerns are
 defined **once**, learn from **all** clients, and push improvements **back** to them.
 
 ## The idea: a loop, not a library
@@ -62,9 +63,14 @@ has the **same shape — read signal → draft → Slack review → write back o
 |---|---|---|
 | **Code Review Agent** (weekly; replaces the local audit agent) | each org repo's stable code, except NYFTA and personal_os | a fix per finding, each on its own PR, sorted into one of two lanes (below) → `findings`, one weekly post in #yarms-bugs (bugs + improvements sections), and the portal's Human in the loop queue |
 | **Daily build report** | git activity (GitHub API) + roadmap | per-repo "shipped" summary + open roadmap → Slack, and one row/day → `build_log` table (build-in-public narrative reserved, not yet generated) |
+| **Security Audit** (weekly; one most-overdue repo per run) | a repo's code, via the vendored `security-audit` skill | confirmed finding → fix PR in the approval lane (portal Human in the loop queue); unsettled → a Slack question |
+| **Docs check** (weekly) | every repo's docs (`scripts/check-docs.js`) | a #yarms-bugs post only when something fails |
 
-**A loop never auto-applies anything that can change a business output.** It posts to Slack; a
-human approves; then it writes the Registry / doc / merge.
+All run on GitHub Actions in `yarms-control-plane` (its CLAUDE.md has the schedules).
+
+**A loop never auto-applies anything that can change a business output.** It proposes; a
+human approves (in the portal's Human in the loop queue, or a Slack question); then it
+writes the Registry / doc / merge.
 
 **The one exception is the Code Review Agent's auto-fix lane** (JY, 2026-09-28): a fix
 that cannot change what a client or the business receives is merged by the agent, after
@@ -134,10 +140,10 @@ So changing a task's model is a single Registry row update, and every client
 picks it up on its next call (within the cache TTL) — no redeploy.
 
 ## Distribution
-`yarms-core` is consumed as a dependency by independently-deployed repos, so it needs a
-real install path (not `file:` / workspace). Decision pending (see README): private git
-dependency + a read token on Railway, or a private package registry. Runtime secrets are
-never in the package — the consuming app provides `USAGE_SUPABASE_*` etc. via its own env.
+`yarms-core` is consumed as a **public GitHub dependency pinned to a commit**
+(`"yarms-core": "github:yarmsco/yarms-core#<sha>"` in each consumer's package.json), so a
+consumer moves only when its pin is bumped. Runtime secrets are never in the package — the
+consuming app provides `USAGE_SUPABASE_*` etc. via its own env.
 
 ## Build sequence
 1. **Foundation** *(here)* — package + `logger` + registry-driven `llm` + `registry` +

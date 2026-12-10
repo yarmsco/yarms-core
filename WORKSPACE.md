@@ -159,7 +159,9 @@ through the router.
      suggested answer with evidence, a picker of every valid option, the answer
      persisted and the run continuing by itself. Label it "Needs your input", never
      "Blocked"; "add it to the config, then re-run" is a dead end and a bug. Mechanics:
-     `yarms_agents/AGENT_STANDARDS.md` §5.
+     `yarms_agents/AGENT_STANDARDS.md` §5. Exception: sending a client document
+     (engagement letter, proposal) happens only in the portal after a person reads it;
+     Slack links to it (`yarms_co_portal/ARCHITECTURE.md`, step ④).
    - **Every secondary action is a button or picker** (cancel, change, undo), never a
      typed command (JY, 2026-12-04: "I am never going to remember to type cancel 1").
    - **Never lose an answer** (JY, 2026-12-04): a waiting question persists in the
@@ -172,8 +174,9 @@ through the router.
 
 7. **Deploy:** Node services → **Railway** (push-to-deploy from `main`, in-process
    `node-cron`); static sites → **Cloudflare Workers**. DNS/custom domains on Cloudflare.
-   - **A push waits only while a run longer than the drain window is going.** Railway
-     drains the old process for `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` (900 s in both prd
+   - **A push waits only while a run longer than the drain window is going** (portal and
+     yarms_agents only: nyfta and personal_os have no drain window or lease, so a push
+     there kills in-flight work at once). Railway drains the old process for `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` (900 s in both prd
      configs, checked 2026-12-09), and only the `service_leases` holder fires crons, so a
      shorter run finishes; a longer one would be cut off (even a docs-only commit
      redeploys). Before queueing a run to test a
@@ -225,14 +228,15 @@ folder and have to ask "why is this here" — either it's in the ledger, or it's
   over). Flat files in the workspace are a *stopgap until the table + loop exist*, never the
   destination — and they must say so.
 - **Scheduled work runs in the cloud.** Any recurring job (audits, reports, the Control
-  Plane loops) runs on Railway cron, so it does **not** depend on this machine being on. If
+  Plane loops) runs in the cloud (Railway cron in-process, or GitHub Actions for the
+  Control Plane loops), so it does **not** depend on this machine being on. If
   a "loop" only runs because the laptop is awake, it isn't done.
 
 **Local-only ledger (the complete list of what's deliberately not in the cloud):**
 | Local path | Why it's OK to be local |
 |---|---|
 | `linkedin_refresh/` | Personal working scratch for a one-time GTM refresh; never a runtime dependency. |
-| `.claude/settings.local.json`, `.claude/scheduled_tasks.lock` | This machine's permission decisions and scheduler state; per-machine by definition, and a second machine must not inherit them. **`.claude/skills/` is versioned** — a shared skill is part of the contract, not machine state. |
+| `.claude/settings.local.json`, `.claude/scheduled_tasks.lock` | This machine's permission decisions and scheduler state; per-machine by definition, and a second machine must not inherit them. **Shared skills are versioned in `yarms-core/skills/`**; `.claude/skills/` holds generated pointers to them (a shared skill is part of the contract, not machine state). |
 | `yarms-biz-dev/` | **Parked** (JY, 2026-09-13): no outbound work is running, so it stays local by choice. It has no git remote, which means `draft-post.yml`'s daily 8am cron has never fired and its Dependabot config watches nothing — both are inert on purpose, not broken. Give it a remote when outbound restarts. |
 
 If something new lands locally and isn't on this list, that's the signal to either move it
@@ -359,7 +363,8 @@ the ledger above with a reason, or it is a bug to fix.
   .claude/worktrees/<topic> -b claude/<topic> origin/main`), so every commit on its branch is
   its own; `node_modules` is shared from the main checkout and Doppler's folder scope
   covers it. Ship: `git fetch && git rebase origin/main && git push origin HEAD:main`,
-  then remove the worktree. **The shared hooks enforce it** (`yarms-core/githooks`; install
+  then remove the worktree. The rule holds in personal_os too, though `install-hooks.js` skips that repo.
+  **The shared hooks enforce it** (`yarms-core/githooks`; install
   once per machine and after a new clone: `node yarms-core/scripts/install-hooks.js`):
   pre-push (`scripts/safe-push.js`) refuses a push to main from the shared checkout until
   the pusher has read the commit list (`SAFE_PUSH_CONFIRM=<short sha>`), and refuses a
