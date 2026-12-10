@@ -48,4 +48,17 @@ t('code that reads a HISTORY.md fails', () => {
   const r = check(repo({ ...clean, 'agent/load.js': "const h = require('fs').readFileSync('HISTORY.md');\n" }));
   assert.ok(r.fails.some((f) => f.startsWith('history: agent/load.js')));
 });
+t('a worktree checks like its checkout', () => {
+  // repo/.claude/worktrees/topic, .git a file naming repo/.git/worktrees/topic; a sibling repo beside repo.
+  const home = repo({});
+  fs.mkdirSync(path.join(home, '..', 'sibling', '.git'), { recursive: true });
+  fs.mkdirSync(path.join(home, '..', 'sibling', 'tool'), { recursive: true });
+  fs.writeFileSync(path.join(home, '..', 'sibling', 'tool', 'CLAUDE.md'), '# Tool\n## 3. Runs\n');
+  const wt = path.join(home, '.claude', 'worktrees', 'topic');
+  for (const [p, body] of Object.entries({ ...clean, 'other/CLAUDE.md': 'See `repo/agent/CLAUDE.md` §2b and `sibling/tool/CLAUDE.md` §3.\n' })) {
+    fs.mkdirSync(path.dirname(path.join(wt, p)), { recursive: true }); fs.writeFileSync(path.join(wt, p), body);
+  }
+  fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(home, '.git', 'worktrees', 'topic')}\n`);
+  assert.deepStrictEqual(check(wt).fails, []);
+});
 console.log(`check-docs: ${n} passed`);

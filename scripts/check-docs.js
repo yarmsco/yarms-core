@@ -31,6 +31,18 @@ function walk(dir, out = []) {
   return out;
 }
 
+// The checkout a root belongs to. A git worktree (`<repo>/.claude/worktrees/<topic>`) has a
+// .git FILE naming `<repo>/.git/worktrees/<topic>`; without this the repo's name became the
+// topic's and its siblings the worktrees beside it, so every "<repo>/…" reference failed.
+function repoHome(root) {
+  try {
+    const m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(path.join(root, '.git'), 'utf8'));
+    const main = m && /^(.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/.exec(path.resolve(root, m[1]));
+    if (main) return main[1];
+  } catch { /* a directory .git, or none: the root is the checkout */ }
+  return root;
+}
+
 const rel = (root, f) => path.relative(root, f).split(path.sep).join('/');
 const isComment = (line) => /^\s*(\/\/|\*|\/\*|#)/.test(line);
 
@@ -45,8 +57,11 @@ function hasSection(text, id) {
 
 function check(root) {
   root = path.resolve(root);
+  const home = repoHome(root);
   // This script and its test hold the patterns as data, not as references.
-  const own = new Set([path.resolve(__filename), path.resolve(__dirname, 'test-check-docs.js')]);
+  // By path in the repo too: a worktree's copies are not the file running.
+  const own = new Set([path.resolve(__filename), path.resolve(__dirname, 'test-check-docs.js'),
+    path.join(root, 'scripts', 'check-docs.js'), path.join(root, 'scripts', 'test-check-docs.js')]);
   const files = walk(root).filter((f) => !own.has(path.resolve(f)));
   const fails = []; const warns = [];
   const read = (f) => fs.readFileSync(f, 'utf8');
@@ -68,12 +83,12 @@ function check(root) {
         let [, target, id] = m;
         if (/^AGENT_STANDARDS/.test(target)) target = 'AGENT_STANDARDS.md';
         if (target === 'CLAUDE.md') continue; // bare: which one is ambiguous
-        const own = path.basename(root) + '/';
+        const own = path.basename(home) + '/';
         if (target.startsWith(own)) target = target.slice(own.length); // "yarms_agents/invoicing/CLAUDE.md" from inside it
         const candidates = [path.join(root, target), path.join(path.dirname(f), target)];
         // AGENT_STANDARDS lives in yarms_agents; other repos cite docs in their siblings
         // ("yarms_agents/…", or an agent folder without the repo name).
-        const parent = path.join(root, '..');
+        const parent = path.join(home, '..');
         const siblings = fs.existsSync(parent) ? fs.readdirSync(parent, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(parent, e.name, '.git'))).map((e) => e.name) : [];
         for (const sib of siblings) {
           candidates.push(path.join(parent, target));
@@ -128,7 +143,7 @@ if (require.main === module) {
   let bad = 0;
   for (const r of roots) {
     const { fails, warns } = check(r);
-    const name = path.basename(path.resolve(r));
+    const name = path.basename(repoHome(path.resolve(r)));
     for (const w of warns) console.log(`⚠️  ${name}: ${w}`);
     for (const e of fails) console.log(`❌ ${name}: ${e}`);
     if (!fails.length) console.log(`✓ ${name}: docs check passed${warns.length ? ` (${warns.length} warning${warns.length > 1 ? 's' : ''})` : ''}`);
