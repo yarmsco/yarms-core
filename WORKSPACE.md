@@ -100,12 +100,19 @@ through the router.
    Doppler project name = repo/folder name. Secrets live in the **`prd`** config
    (what Railway reads, and what we run locally against). Link the folder with
    `doppler setup`; run everything via `doppler run -- <cmd>`. Reuse shared creds by
-   copying from existing Doppler configs (e.g. `ANTHROPIC_API_KEY`; the **Yarmy**
+   copying from existing Doppler configs (e.g. `ANTHROPIC_API_KEY`; the **Yarm**
    `SLACK_BOT_TOKEN` lives in `yarms_agents/prd`; `USAGE_SUPABASE_*` in personal_os/nyfta).
    Railway gets `prd` through Doppler's Railway sync, targeted at **the service, never
    Shared**. A Shared-targeted sync reports success while the service never sees a
    value; that is how yarms_agents lost the Rho token on 2026-09-30. Never hand-set a
-   Railway variable.
+   Railway variable. After adding a secret, confirm Railway has it (`railway variables
+   --json`, names only) before relying on a cloud run. **No dead IDs** (JY, 2026-11-13:
+   "I don't want Doppler IDs stored that nothing points to"): when a resource is retired
+   or moves into the client registry, remove the code that reads it, then the var from
+   every Doppler config, then check Railway. Claude may write Doppler itself (JY,
+   2026-11-12: "you always have that permission").
+   **Client financial API keys are read-only** (bank, card, Ramp: no write scopes; JY,
+   2026-11-12/16). A key that can move money is a blast-radius bug, not a convenience.
 
 2. **LLM calls → the Vercel AI SDK (`ai` + `@ai-sdk/*`).**
    Never wire a single vendor's SDK directly. The model is ONE swappable string
@@ -119,13 +126,20 @@ through the router.
    `yarms-core`'s `logger` (the one true usage logger — ends the "same schema as
    command_center's copy" drift). Tag `client / agent / call_type / model`. Cost logging
    must be **cache-aware** (see gotchas) — the SDK's `inputTokens` is the *total*, so naive
-   pricing over-counts ~10×.
+   pricing over-counts ~10×. No model wrapper logs by itself: **each call site logs**, and
+   a new caller with no `usage_log` row is a bug (2026-11-02 found two). **Any reader of
+   `usage_log` paginates** — PostgREST stops at 1,000 rows and October 2026 under-reported
+   ~40% because of it.
 
 4. **Supabase data layer, security-first.**
    Dedicated Supabase project per system (blast-radius isolation). At project
    creation: Data API on, **automatic RLS on**, **auto-expose new tables OFF**. RLS
    on every table; `service_role` = server-only; public/anon keys are
    insert-/least-privilege only with explicit grants. Schema lives in `schema.sql`.
+   **Central DB (`rsnny`) DDL is pasted by JY** — no token here can migrate it. Give him
+   plain SQL statements only (his SQL tool rejects `do $$` blocks and mangles `$` in
+   secrets), shown in the chat text rather than tool output, then verify with the
+   service key.
 
 5. **The portal is the cockpit; Slack is the Human-in-the-Loop interface.**
    The portal (`portal.yarms.co`) is where the business is run and seen: state,
@@ -134,11 +148,22 @@ through the router.
    questions an agent cannot answer, alerts that need action. A decision made in
    Slack **writes back** to Postgres, so the portal always shows what happened.
    Keep Slack to "inputs, not outputs" — an interrupt must ask for something; status
-   and reporting belong in the portal. **Yarmy** = business bot; **Covey** =
+   and reporting belong in the portal. **Yarm** = business bot (JY, 2026-11-24: "the
+   bot is called Yarm, not Yarmy"); **Covey** =
    personal-OS bot (separate bots, same workspace). Notifications are
    **data-event-driven** where possible (DB webhook → handler), not coupled to a
    single entry path. *(Reframed 2026-09-28, JY: "Slack is no longer the cockpit,
    its the Human in the Loop interface. The cockpit is the portal now.")*
+   - **A decision finishes in the Slack message** (JY, 2026-12-01/03: "no one should have
+     to leave the Slack notification to bring something to completion"): the data, a
+     suggested answer with evidence, a picker of every valid option, the answer
+     persisted and the run continuing by itself. Label it "Needs your input", never
+     "Blocked"; "add it to the config, then re-run" is a dead end and a bug. Mechanics:
+     `yarms_agents/AGENT_STANDARDS.md` §5.
+   - **Every secondary action is a button or picker** (cancel, change, undo), never a
+     typed command (JY, 2026-12-04: "I am never going to remember to type cancel 1").
+   - **Never lose an answer** (JY, 2026-12-04): a waiting question persists in the
+     database, never a promise in memory, which a deploy drops.
 
 6. **Reuse, don't rebuild.** Pull battle-tested integration clients from existing
    repos (Granola, Google Calendar, the usage logger, QuickBooks) rather than
@@ -147,6 +172,26 @@ through the router.
 
 7. **Deploy:** Node services → **Railway** (push-to-deploy from `main`, in-process
    `node-cron`); static sites → **Cloudflare Workers**. DNS/custom domains on Cloudflare.
+   - **A push waits only while a run longer than the drain window is going.** Railway
+     drains the old process for `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` (900 s in both prd
+     configs, checked 2026-12-09), and only the `service_leases` holder fires crons, so a
+     shorter run finishes; a longer one would be cut off (even a docs-only commit
+     redeploys). Before queueing a run to test a
+     fix, wait until the *previous* deployment reads REMOVED, not just the new one
+     SUCCESS. A push is not a deploy: check `railway deployment list`.
+   - **`railway.json` is a record, not the config** (Railway stopped reading config-as-code
+     2026-12-01). After any edit, `node yarms-core/scripts/check-railway.js --fix <repo>`.
+
+8. **Gotchas that hold in every repo.**
+   - Never gate a GitHub Actions scheduled job on the clock time it runs (it fires hours
+     late under load); key on which cron fired (`github.event.schedule`).
+   - Never revoke a Google OAuth grant to add a scope: it kills every refresh token on
+     that client, silently. `prompt: 'consent'` issues a new token without revoking.
+   - One QuickBooks token chain = one service, single instance; never share a chain
+     between two services (separate authorizations are fine).
+   - This machine has `core.autocrlf=true`: scripted multi-line edits on CRLF files fail
+     silently. Normalize, edit, write back the original line endings; never inline
+     `node -e` with backticks or backslashes under bash.
 
 ### Each project carries
 
@@ -217,6 +262,12 @@ the ledger above with a reason, or it is a bug to fix.
 ## Quality & review — ongoing, not one-time
 
 - **Verify with real runs / smoke tests** before calling anything done.
+- **A test never spends money or posts to Slack** (JY, 2026-09-10: "The API calls ... are
+  running up my costs for no reason"). Split suites by cost: `npm test` is hermetic, free
+  and silent; anything calling a real model, real Slack or a real prod DB is an opt-in
+  `test:live`, run only when the change touches that path. Never set `SLACK_QUIET` in
+  `prd`. Before running anything repeatedly under `doppler run` against `prd`, ask what
+  it actually calls.
 - **depcheck guardrail** — CI fails on unused deps (every repo; add to a new repo with
   `pwsh C:\Users\jyarm\.claude\scripts\add-depcheck-guardrail.ps1 -RepoPath <repo>`,
   which also writes `.github/dependabot.yml` as of 2026-09-13). **The script lives in
@@ -276,6 +327,25 @@ the ledger above with a reason, or it is a bug to fix.
   never be the only copy. Nothing is lost by this; it is what keeps months of decisions
   from living in one copy on one machine. Month Close Review's lookback and consistency
   check read the repos, so a rule there is one they can check.
+- **Guard it now, fix it at the root, fix the class.** A known gap is built into the
+  same change, never reported as a caveat (JY, 2026-09-26). A finding caused by another
+  agent's output is fixed in the producer, never escalated every period (2026-11-09). A
+  rule JY sets on one agent, review or page goes to its siblings in the same commit
+  (2026-12-06).
+- **Client numbers: zero tolerance** (JY, 2026-10-15). A client-facing number ties to
+  QuickBooks in code or the run halts; model text is checked against its own data; labels
+  and headers count as data. **Never change a transaction in a frozen year** or override a
+  closing date (JY, 2026-12-03): before 1/1/2026 today; the floor moves to 1/1/2027 once
+  the December 2026 close is done (JY, 2026-12-09, November lookback C16 a).
+- **Client-facing words:** plain language, summary first, no hype (2026-10-01); insights
+  over more tabs (2026-10-05); affordances shown, not explained (2026-08-13); say
+  "client settings", never "pack" (2026-12-03). Brand assets: `yarms.co/brand/` (SVG
+  masters).
+- **Git: no automation exists.** Commit your own work; fetch first; never revert another
+  session's uncommitted changes; check `git log origin/main..HEAD` in its own step right before pushing (another session may
+  have committed since: a push carries every local commit). Never
+  leave finished commits unpushed or a checkout behind (JY, 2026-12-02): push in the same
+  turn unless a run is in flight, or say why.
 
 ---
 
