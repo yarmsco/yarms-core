@@ -37,6 +37,14 @@ function workspaceRoot() {
   if (__dirname.includes('node_modules')) {
     throw new Error('running from node_modules — this script only makes sense in a yarms-core checkout inside the workspace');
   }
+  // In a session worktree (yarms-core/.claude/worktrees/<topic>, the one-worktree-
+  // per-session rule) two levels up is .claude/worktrees, not the workspace: climb
+  // from the main checkout instead. A sync from a worktree writes the live copy
+  // before the change reaches main, so the usual order is: commit here with
+  // WORKSPACE_ROOT pointing at a scratch folder for the hook, then sync from main
+  // after the merge.
+  const m = /^(.*)[\\/]\.claude[\\/]worktrees[\\/][^\\/]+[\\/]scripts$/.exec(__dirname);
+  if (m) return path.resolve(m[1], '..');
   return path.resolve(__dirname, '..', '..');
 }
 

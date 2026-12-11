@@ -43,7 +43,7 @@ This is the explicit, repeated preference: high quality is the point, not veloci
 |---|---|---|---|
 | Clients | Any laptop + GitHub org | — | Hold no state. Onboard = invite + clone. |
 | **Brain** | **Your agent code** | never swapped | The product. Calls the model *through the router*, never a vendor directly. |
-| **Model** | **Claude (Opus 4.8)** via the **Vercel AI SDK** router | Gemini · GPT · any | Provider is a one-line change; the SDK normalizes the rest. Anthropic **prompt caching**: the router marks every system prompt cacheable (yarms-core `llm`, yarms_agents `modelClient`; `cache: false` opts out), so a repeat send costs ~10% of the input price. Keep the system prompt byte-identical across calls and put per-call data in the messages. *(Until 2026-11-18 only personal_os cached.)* Cost-route simple tasks to a cheaper tier by choice, task by task (see Model choice, below). |
+| **Model** | **Claude** (Sonnet 4.6 or Opus 4.8, chosen per task) via the **Vercel AI SDK** router | Gemini · GPT · any | Provider is a one-line change; the SDK normalizes the rest. Anthropic **prompt caching**: the router marks every system prompt cacheable (yarms-core `llm`, yarms_agents `modelClient`; `cache: false` opts out), so a repeat send costs ~10% of the input price. Keep the system prompt byte-identical across calls and put per-call data in the messages. *(Until 2026-11-18 only personal_os cached.)* Cost-route simple tasks to a cheaper tier by choice, task by task (see Model choice, below). |
 | **Data** | **Supabase** (managed Postgres) | any Postgres host | Postgres + JSONB; Storage for documents. QB tokens live here too (row + locking) for the client agents. |
 | **Compute** | **Railway** | Render · Fly.io · VPS | Always-on services + **cron in code** (`node-cron` / Railway cron). Right shape for persistent Slack bots + long agent turns (serverless is *not* — ephemeral, time-limited). |
 
@@ -121,13 +121,18 @@ through the router.
    Prefer routing through `yarms-core`'s `llm` layer (resolves the model from the Registry
    by `taskKey`, falling back to the `*_MODEL` env).
 
-3. **Every LLM call logs cost.**
-   Write tokens + self-computed cost to the central `usage_log` (`USAGE_SUPABASE_*`), via
-   `yarms-core`'s `logger` (the one true usage logger — ends the "same schema as
-   command_center's copy" drift). Tag `client / agent / call_type / model`. Cost logging
-   must be **cache-aware** (see gotchas) — the SDK's `inputTokens` is the *total*, so naive
-   pricing over-counts ~10×. No model wrapper logs by itself: **each call site logs**, and
-   a new caller with no `usage_log` row is a bug (2026-11-02 found two). **Any reader of
+3. **Every LLM call logs its usage; the central database prices it.**
+   Write the facts of each call (model, input / output / cache-read / cache-write tokens,
+   web searches) to the central `usage_log` (`USAGE_SUPABASE_*`) through the repo's usage
+   logger: `yarms-core`'s `logger` (portal, control plane), or yarms_agents' own
+   `internal_tools/usage/usageLogger.js`. **Never price a call in code**: since 2026-11-07
+   the database prices every row (`yarms-core/db/usage_pricing.sql`: `model_prices` + a
+   trigger), so a new model or a price change is one row there. Tag
+   `client / agent / call_type / model`. Record cache reads and writes separately — the
+   SDK's `inputTokens` is the *total*, so a row without the split over-counts ~10×. Each
+   call site belongs to a run: `yarms-core`'s `llm` logs every call into the current run
+   by itself, and in yarms_agents **each call site logs**; a new caller with no
+   `usage_log` row is a bug (2026-11-02 found two). **Any reader of
    `usage_log` paginates** — PostgREST stops at 1,000 rows and October 2026 under-reported
    ~40% because of it.
 
@@ -147,8 +152,13 @@ through the router.
    and every client's. Slack is where a decision comes to a person: approvals,
    questions an agent cannot answer, alerts that need action. A decision made in
    Slack **writes back** to Postgres, so the portal always shows what happened.
-   Keep Slack to "inputs, not outputs" — an interrupt must ask for something; status
-   and reporting belong in the portal. **Yarm** = business bot (JY, 2026-11-24: "the
+   Slack carries three things and no more: **decisions** (an interrupt must ask for
+   something); **one root message per close task per month** that shows that task's
+   state and ends with ✅ and one line saying what was done (JY, 2026-12-01; mechanics
+   in `yarms_agents/AGENT_STANDARDS.md` §5); and the **named report channels a client
+   reads** (cash balances, receivables, expense compliance, listed in
+   `yarms_agents/CLAUDE.md`). Any other status or reporting belongs in the portal.
+   **Yarm** = business bot (JY, 2026-11-24: "the
    bot is called Yarm, not Yarmy"); **Covey** =
    personal-OS bot (separate bots, same workspace). Notifications are
    **data-event-driven** where possible (DB webhook → handler), not coupled to a
@@ -315,8 +325,8 @@ the ledger above with a reason, or it is a bug to fix.
   2026-10-28). Cloudflare's open-source `security-audit` skill, vendored unchanged at a
   pinned commit in `yarms-core/skills/security-audit/` (our rules: `YARMS.md` there), run
   headless by Claude Code. It looks only for real trust-boundary failures, and a separate
-  agent tries to disprove every finding before it counts. Each Sunday run audits the one
-  most overdue repo, or none: the portal monthly, `yarms_agents` and NYFTA every two
+  agent tries to disprove every finding before it counts. Each weekly run (Saturday night
+  Eastern, Sun 01:00 UTC) audits the one most overdue repo, or none: the portal monthly, `yarms_agents` and NYFTA every two
   months, the rest every four (JY, 2026-10-28: half the first proposal, "too high of an
   expense for a code base that isn't fraught with access points. Maybe as we grow").
   Runs build on each other through `security_audit_runs`, so a repo that has not changed is
@@ -330,8 +340,12 @@ the ledger above with a reason, or it is a bug to fix.
   per task is always visible; moving a task to a cheaper tier is a one-line
   Registry/`*_MODEL` change made by a person. *(The automated Model Efficiency Loop, a
   weekly A/B "downgrade candidates" review to Slack, was removed 2026-11-02: JY, "not
-  working correctly at all.")* Current default for reasoning/brief tasks: **Claude Sonnet 4.6** (out-rigored Gemini 2.5
-  Flash — caught a planted unverifiable fact).
+  working correctly at all.")* Defaults are per task, set where the task names its model: **Claude Sonnet 4.6** is
+  the router's fallback (yarms-core `llm` and Registry) and the default for brief and
+  routine tasks (it out-rigored Gemini 2.5 Flash, catching a planted unverifiable fact);
+  **Claude Opus 4.8** is the default where judgment carries the output (in yarms_agents:
+  model review, monthly report, invoicing, bookkeeping replies, bank-rec statements). The
+  live list is the `*_MODEL` defaults in code, not this line.
 - **A rule lives in the repo, never only in Claude's memory** (JY, 2026-12-09). Claude
   Code's memory notes sit on one laptop, unversioned, and **no running agent reads
   them**, so a rule recorded only there is followed by nobody and checked by nothing.
@@ -355,7 +369,8 @@ the ledger above with a reason, or it is a bug to fix.
   the December 2026 close is done (JY, 2026-12-09, November lookback C16 a).
 - **Client-facing words:** plain language, summary first, no hype (2026-10-01); insights
   over more tabs (2026-10-05); affordances shown, not explained (2026-08-13); say
-  "client settings", never "pack" (2026-12-03). Brand assets: `yarms.co/brand/` (SVG
+  "client settings", never "pack", in anything JY, Megan or a client reads (2026-12-03;
+  developer docs may name the file `pack.js`, JY 2026-12-09). Brand assets: `yarms.co/brand/` (SVG
   masters).
 - **Git: one worktree per session** (JY, 2026-12-09, after three pushes in a day carried
   another session's commits and deployed them). A Claude session that will commit to a repo
