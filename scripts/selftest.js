@@ -1,5 +1,7 @@
-// Proves yarms-core loads and its core paths work. Hermetic by default; the live
-// generate() runs only with a key:  doppler run --project yarms_co_portal --config prd -- node scripts/selftest.js
+// Proves yarms-core loads and its core paths work. Hermetic: `npm test` never calls a
+// model, even with a key in the env (it runs on every push in GitHub Actions, and under
+// `doppler run` a key is always there). The live generate() is opt-in:
+//   doppler run --project yarms_co_portal --config prd -- npm run test:live
 const { logger, llm, registry, signals } = require('..');
 
 (async () => {
@@ -49,7 +51,8 @@ const { logger, llm, registry, signals } = require('..');
   const m = await registry.resolveModel('yarms_core.selftest', 'claude-haiku-4-5');
   check('resolveModel falls back to caller model', m === 'claude-haiku-4-5');
 
-  if (process.env.ANTHROPIC_API_KEY) {
+  const live = process.argv.includes('--live');
+  if (live && process.env.ANTHROPIC_API_KEY) {
     const out = await logger.withRun({ client: 'yarms_core', agent: 'selftest', label: 'selftest' }, () => llm.generate({
       taskKey: 'yarms_core.selftest', model: 'claude-haiku-4-5',
       system: 'Reply with exactly one word.', prompt: 'Say "ok".', webSearch: false, maxOutputTokens: 20,
@@ -57,7 +60,8 @@ const { logger, llm, registry, signals } = require('..');
     check('generate() returned text + served model', !!out.text && /^claude-haiku-4-5/.test(out.model));
     console.log('   →', JSON.stringify(out.text), '| tokens', out.inputTokens, '/', out.outputTokens);
   } else {
-    console.log('SKIP  live generate() — no ANTHROPIC_API_KEY in env');
+    if (live) check('live generate() needs ANTHROPIC_API_KEY in the env', false);
+    else console.log('SKIP  live generate() — opt-in: npm run test:live');
   }
 
   console.log(ok ? '\nRESULT: PASS ✅' : '\nRESULT: FAIL ❌');

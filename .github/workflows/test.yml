@@ -1,0 +1,31 @@
+name: test — npm test (hermetic)
+
+# Runs the free tests (`npm test`: no network, no model) on every push to main and
+# every PR (November 2026 lookback, T01). yarms-core deploys nowhere itself: the
+# portal and yarms_agents pin a commit of it, so a red run here is the signal not to
+# move that pin. No secrets; the live generate() is `npm run test:live`, never here.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  npm-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'   # matches the runtime pin
+          cache: npm
+      - run: npm ci
+      - run: npm test

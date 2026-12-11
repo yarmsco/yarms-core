@@ -4,6 +4,10 @@ The shared **master rule stack** for every Yarms client codebase. One place for 
 logging, registry-driven model routing, and signals — so no repo
 copy-pastes them and they drift. **Read `ARCHITECTURE.md` first.**
 
+## Tests
+
+`npm test` is hermetic (no network, no model) and runs on every push and PR (`.github/workflows/test.yml`); a red run means do not move a consumer's pin. The live model call is `npm run test:live`.
+
 ## Install (in a client repo)
 
 `yarms-core` is consumed by independently-deployed repos, so it needs a real install
