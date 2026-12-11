@@ -63,12 +63,16 @@ through the router.
 > brain, behind the router, *swappable*; (2) **Claude Code** — the dev tool used to *build*
 > the stack, not part of the runtime.
 >
-> **The one place Claude Code runs on a schedule is the Security Audit** (below), and it
-> stays on the dev-tool side of that line: it inspects our own code, serves no client, and
-> produces findings, not business output. That is why it may call Claude Code directly
-> rather than through the router. The fixes it leads to are proposed through the router,
-> like every other model call. Any new scheduled Claude Code use needs the same test, not
-> this precedent.
+> **Claude Code runs unattended in two places, both on the dev-tool side of that line:**
+> the **Security Audit** (below), which inspects our own code and produces findings, and
+> the **Build Agent** (2026-12-11, `yarms-control-plane` `build-fix.yml`), which writes a
+> fix JY already approved in the portal (JY: "if anything is marked as do or fix, it should
+> actually just run"). Both work on our own code, serve no client and produce no business
+> output, which is why they may call Claude Code directly rather than through the router.
+> The Build Agent's merge is gated in code, not by the model: the repos' free tests and a
+> second, read-only review must pass; database schema, secrets and deploy config wait for
+> JY's Merge button in #bugs-and-improvements. $5 a fix, $100 a month. Any new unattended
+> Claude Code use needs the same test, not these precedents.
 
 ---
 
