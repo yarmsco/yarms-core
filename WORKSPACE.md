@@ -168,6 +168,12 @@ through the router.
    **data-event-driven** where possible (DB webhook → handler), not coupled to a
    single entry path. *(Reframed 2026-09-28, JY: "Slack is no longer the cockpit,
    its the Human in the Loop interface. The cockpit is the portal now.")*
+   - **A close task's conversation lives in the portal; Slack is its alert** (JY,
+     2026-12-18: "I've basically outgrown it here"; "Build and turn on now"). The task pane on
+     the Month Close checklist holds the whole thread and acts on it; Slack gets the root's
+     state, a card's first line with its one-tap buttons, and "Open in portal" (yarms_agents
+     `shared/slackSlim.js`). A task needing someone pings an agent task's reviewer or a
+     person's task's owner, else JY (portal `src/close/taskPings.js`).
    - **A decision finishes in the Slack message** (JY, 2026-12-01/03: "no one should have
      to leave the Slack notification to bring something to completion"): the data, a
      suggested answer with evidence, a picker of every valid option, the answer
