@@ -7,6 +7,7 @@
 // with one Registry row. Two surfaces:
 //   generate({ taskKey, model, system, prompt, webSearch })  → { text, model, tokens }
 //   create({ taskKey, model, max_tokens, system, messages }) → Anthropic-shaped drop-in
+//   agent({ taskKey, model, system, messages, tools, maxSteps, stop }) → a tool-using run
 // The AI SDK is ESM, loaded via a cached dynamic import().
 
 const { resolveModel } = require('../registry');
@@ -153,4 +154,59 @@ async function extractFromDocument({ taskKey, model, max_tokens = 2048, system, 
   return { text: result.text || '', model: served, usage, finishReason: result.finishReason || null };
 }
 
-module.exports = { generate, create, messages: { create }, extractFromDocument, providerOf, usageOf, systemFor };
+// Tool-using agent run (2026-12-19, the portal's email worker). The model calls the
+// caller's tools until it answers without one, reaches maxSteps, or the caller's
+// stop(usage, steps) returns true: that is how a spend cap is kept, priced by the
+// caller from the database's model_prices, never here. Tools are plain objects:
+//   { description, input: <JSON Schema>, run: async (input) => string | object }
+// A tool that throws hands the model "Error: <message>" so it can recover. Usage of
+// every step is logged into the current run as one call, like the others.
+// Returns { text, steps: [{ text, calls: [{ name, input, output }] }], usage, model,
+// finishReason, stopped: 'answer' | 'steps' | 'stop' }.
+async function agent({ taskKey, model, system, messages, tools = {}, maxSteps = 12, maxOutputTokens = 4000, stop = null, maxRetries = MAX_RETRIES, callType, cache, languageModel = null }) {
+  const effModel = await resolveModel(taskKey, model);
+  const ai = await import('ai');
+  const sdkTools = {};
+  for (const [name, t] of Object.entries(tools)) {
+    sdkTools[name] = ai.tool({
+      description: t.description,
+      inputSchema: ai.jsonSchema(t.input || { type: 'object', properties: {} }),
+      execute: async (input) => {
+        try {
+          const out = await t.run(input || {});
+          return typeof out === 'string' ? out : JSON.stringify(out);
+        } catch (e) {
+          return `Error: ${e.message}`;
+        }
+      },
+    });
+  }
+  let stoppedByCaller = false;
+  const stopWhen = [ai.stepCountIs(maxSteps)];
+  // Each step's own usage, summed (a step carries its usage, not the run's total).
+  const soFar = (steps) => steps.map((st) => usageOf({ steps: [st], usage: st.usage })).reduce((t, u) => ({
+    input_tokens: t.input_tokens + u.input_tokens, output_tokens: t.output_tokens + u.output_tokens,
+    cache_read_input_tokens: t.cache_read_input_tokens + u.cache_read_input_tokens,
+    cache_creation_input_tokens: t.cache_creation_input_tokens + u.cache_creation_input_tokens,
+  }), { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 });
+  if (stop) stopWhen.push(({ steps }) => { const hit = Boolean(stop(soFar(steps), steps.length)); if (hit) stoppedByCaller = true; return hit; });
+  const result = await ai.generateText({
+    model: languageModel || await _model(effModel), system: systemFor(effModel, system, cache),
+    messages, tools: sdkTools, stopWhen, maxOutputTokens, maxRetries,
+  });
+  const usage = usageOf(result);
+  const served = languageModel ? effModel : servedModel(result, effModel);
+  await logger.record({ model: served, usage, callType, taskKey });
+  const steps = (result.steps || []).map((st) => ({
+    text: st.text || '',
+    calls: (st.toolCalls || []).map((c) => {
+      const r = (st.toolResults || []).find((x) => x.toolCallId === c.toolCallId);
+      return { name: c.toolName, input: c.input, output: r ? r.output : null };
+    }),
+  }));
+  const last = steps[steps.length - 1];
+  const stopped = last && last.calls.length ? (stoppedByCaller ? 'stop' : 'steps') : 'answer';
+  return { text: (result.text || '').trim(), steps, usage, model: served, finishReason: result.finishReason || null, stopped };
+}
+
+module.exports = { generate, create, messages: { create }, extractFromDocument, agent, providerOf, usageOf, systemFor };

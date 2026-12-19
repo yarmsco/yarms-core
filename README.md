@@ -36,6 +36,13 @@ const out = await logger.withRun({ client: 'yarms_portal', agent: 'brief', label
   }));
 // or: const run = logger.startRun({...}); await run.scope(fn); await run.finish();
 
+// 1b) a tool-using agent: the model calls your tools until it answers, maxSteps,
+//     or your stop(usage) says so (a spend cap: price it from model_prices, not here)
+const job = await llm.agent({ taskKey: 'yarms_portal.email_worker', system, messages,
+  tools: { find: { description: 'Find a file', input: { type: 'object', properties: { q: { type: 'string' } } }, run: async ({ q }) => search(q) } },
+  maxSteps: 12, stop: (u) => costOf(u) >= 1 });
+// job.text, job.steps[].calls[] { name, input, output }, job.stopped: 'answer' | 'steps' | 'stop'
+
 // 2) feed a finding back to the center
 await signals.recordFinding({ type: 'improvement', agent: 'brief', title: '...', detail: '...' });
 ```

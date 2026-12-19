@@ -51,6 +51,27 @@ const { logger, llm, registry, signals } = require('..');
   const m = await registry.resolveModel('yarms_core.selftest', 'claude-haiku-4-5');
   check('resolveModel falls back to caller model', m === 'claude-haiku-4-5');
 
+  // agent(): a tool call, its result fed back, then an answer; and a caller's stop().
+  {
+    const { MockLanguageModelV4 } = await import('ai/test');
+    const usage = (i, o) => ({ inputTokens: { total: i, noCache: i, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: o, text: o, reasoning: 0 } });
+    const script = (turns) => { let n = 0; return new MockLanguageModelV4({ doGenerate: async () => turns[Math.min(n++, turns.length - 1)] }); };
+    const callTurn = (id, input) => ({ content: [{ type: 'tool-call', toolCallId: id, toolName: 'lookup', input: JSON.stringify(input) }], finishReason: { unified: 'tool-calls', raw: 'tool_use' }, usage: usage(100, 10), warnings: [] });
+    const textTurn = { content: [{ type: 'text', text: 'Found it: 42.' }], finishReason: { unified: 'stop', raw: 'end_turn' }, usage: usage(150, 8), warnings: [] };
+    const seen = [];
+    const tools = { lookup: { description: 'Look a key up', input: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] }, run: async ({ key }) => { seen.push(key); if (key === 'bad') throw new Error('no such key'); return { value: 42 }; } } };
+    const out = await llm.agent({ taskKey: 'yarms_core.selftest', model: 'claude-haiku-4-5', system: 's', messages: [{ role: 'user', content: 'go' }], tools, languageModel: script([callTurn('c1', { key: 'answer' }), textTurn]) });
+    check('agent(): runs the tool and answers', out.text === 'Found it: 42.' && seen[0] === 'answer' && out.stopped === 'answer');
+    check('agent(): reports each call with its output', out.steps[0].calls[0].name === 'lookup' && /42/.test(out.steps[0].calls[0].output));
+    check('agent(): usage sums every step', out.usage.input_tokens === 250 && out.usage.output_tokens === 18);
+    const bad = await llm.agent({ taskKey: 'yarms_core.selftest', model: 'claude-haiku-4-5', system: 's', messages: [{ role: 'user', content: 'go' }], tools, languageModel: script([callTurn('c2', { key: 'bad' }), textTurn]) });
+    check('agent(): a tool that throws hands the model the error', /Error: no such key/.test(bad.steps[0].calls[0].output) && bad.text === 'Found it: 42.');
+    const capped = await llm.agent({ taskKey: 'yarms_core.selftest', model: 'claude-haiku-4-5', system: 's', messages: [{ role: 'user', content: 'go' }], tools, stop: (u) => u.input_tokens >= 100, languageModel: script([callTurn('c3', { key: 'a' }), callTurn('c4', { key: 'b' }), textTurn]) });
+    check('agent(): stop() ends the run (a spend cap)', capped.stopped === 'stop' && capped.steps.length === 1);
+    const looped = await llm.agent({ taskKey: 'yarms_core.selftest', model: 'claude-haiku-4-5', system: 's', messages: [{ role: 'user', content: 'go' }], tools, maxSteps: 3, languageModel: script([callTurn('c5', { key: 'a' })]) });
+    check('agent(): maxSteps ends a run that never answers', looped.stopped === 'steps' && looped.steps.length === 3);
+  }
+
   const live = process.argv.includes('--live');
   if (live && process.env.ANTHROPIC_API_KEY) {
     const out = await logger.withRun({ client: 'yarms_core', agent: 'selftest', label: 'selftest' }, () => llm.generate({
