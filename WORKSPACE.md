@@ -382,6 +382,14 @@ the ledger above with a reason, or it is a bug to fix.
   "client settings", never "pack", in anything JY, Megan or a client reads (2026-12-03;
   developer docs may name the file `pack.js`, JY 2026-12-09). Brand assets: `yarms.co/brand/` (SVG
   masters).
+- **A workbook sent outside is values only and complete** (2026-12-21, after a lender
+  file showed #REF! everywhere and lacked the ROAS tab it was for). Build it as a new
+  workbook holding only the tabs asked for, paste values, break every link, and before
+  sending check that it has no formulas, no external links, no error cells and no
+  `####`, that every requested dataset is a tab, and that it matches the source cell for
+  cell. Run those checks on the saved file, reopened, never on the open workbook: Excel
+  opens a file Google Drive is still syncing as read-only and silently drops the save.
+  Never send one tab copied out of a working model: its formulas point back at the model.
 - **Git: one worktree per session** (JY, 2026-12-09, after three pushes in a day carried
   another session's commits and deployed them). A Claude session that will commit to a repo
   works in its own worktree: `EnterWorktree` (or `git -C <repo> worktree add
