@@ -19,6 +19,8 @@ const path = require('path');
 
 const RUN_MINUTES = 10;           // a run this old may outlast the 15-minute drain
 const RUN_CHECKED = new Set(['yarms_agents', 'yarms_co_portal']); // runs in agent_dispatch
+// Runs on GitHub Actions and reports to the database: a Railway deploy cannot cut it off.
+const OFF_RAILWAY = ['build_agent'];
 const RAILWAY = new Set(['yarms_agents', 'yarms_co_portal', 'nyfta']);
 const ZERO = /^0+$/;
 
@@ -50,7 +52,7 @@ async function longRuns() {
   const c = creds();
   if (!c) return { unknown: true, rows: [] };
   const since = new Date(Date.now() - RUN_MINUTES * 60000).toISOString();
-  const q = `${c.url}/rest/v1/agent_dispatch?select=agent,client,status,claimed_at&status=in.(running,claimed)&claimed_at=lt.${since}`;
+  const q = `${c.url}/rest/v1/agent_dispatch?select=agent,client,status,claimed_at&status=in.(running,claimed)&agent=not.in.(${OFF_RAILWAY.join(',')})&claimed_at=lt.${since}`;
   try {
     const r = await fetch(q, { headers: { apikey: c.key, Authorization: `Bearer ${c.key}` } });
     if (!r.ok) return { unknown: true, rows: [] };
