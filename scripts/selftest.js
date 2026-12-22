@@ -70,6 +70,14 @@ const { logger, llm, registry, signals } = require('..');
     check('agent(): stop() ends the run (a spend cap)', capped.stopped === 'stop' && capped.steps.length === 1);
     const looped = await llm.agent({ taskKey: 'yarms_core.selftest', model: 'claude-haiku-4-5', system: 's', messages: [{ role: 'user', content: 'go' }], tools, maxSteps: 3, languageModel: script([callTurn('c5', { key: 'a' })]) });
     check('agent(): maxSteps ends a run that never answers', looped.stopped === 'steps' && looped.steps.length === 3);
+    // The growing conversation is cached: each later step marks only its last message.
+    const mock = script([callTurn('c6', { key: 'a' }), callTurn('c7', { key: 'b' }), textTurn]);
+    await llm.agent({ taskKey: 'yarms_core.selftest', model: 'claude-haiku-4-5', system: 's', messages: [{ role: 'user', content: 'go' }], tools, languageModel: mock });
+    const marks = mock.doGenerateCalls.map((c) => c.prompt.filter((m) => m.role !== 'system').map((m) => Boolean(m.providerOptions?.anthropic?.cacheControl)));
+    check('agent(): the last message carries the cache marker, moving as it grows', JSON.stringify(marks) === JSON.stringify([[false], [false, false, true], [false, false, false, false, true]]));
+    const plainMock = script([callTurn('c8', { key: 'a' }), textTurn]);
+    await llm.agent({ taskKey: 'yarms_core.selftest', model: 'gemini-2.5-flash', system: 's', messages: [{ role: 'user', content: 'go' }], tools, languageModel: plainMock });
+    check('agent(): no Anthropic marker for another provider', !JSON.stringify(plainMock.doGenerateCalls.map((c) => c.prompt)).includes('cacheControl'));
   }
 
   const live = process.argv.includes('--live');

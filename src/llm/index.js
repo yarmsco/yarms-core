@@ -161,8 +161,21 @@ async function extractFromDocument({ taskKey, model, max_tokens = 2048, system, 
 //   { description, input: <JSON Schema>, run: async (input) => string | object }
 // A tool that throws hands the model "Error: <message>" so it can recover. Usage of
 // every step is logged into the current run as one call, like the others.
+// The conversation so far is cached too (2026-12-21): every step re-sends all of it, so on
+// Anthropic the last message carries a moving cache marker and the next step reads what came
+// before at ~10% of the input price. `cache: false` turns both off.
 // Returns { text, steps: [{ text, calls: [{ name, input, output }] }], usage, model,
 // finishReason, stopped: 'answer' | 'steps' | 'stop' }.
+const EPHEMERAL = { type: 'ephemeral' };
+/** Messages with the cache marker on the last one only, beside the caller's own on user messages (Anthropic takes four). Pure. */
+function rollCache(messages) {
+  return messages.map((m, i) => {
+    const { cacheControl, ...rest } = (m.providerOptions && m.providerOptions.anthropic) || {};
+    if (i === messages.length - 1) return m.role === 'user' ? m : { ...m, providerOptions: { ...m.providerOptions, anthropic: { ...rest, cacheControl: EPHEMERAL } } };
+    return cacheControl && m.role !== 'user' ? { ...m, providerOptions: { ...m.providerOptions, anthropic: rest } } : m;
+  });
+}
+
 async function agent({ taskKey, model, system, messages, tools = {}, maxSteps = 12, maxOutputTokens = 4000, stop = null, maxRetries = MAX_RETRIES, callType, cache, languageModel = null }) {
   const effModel = await resolveModel(taskKey, model);
   const ai = await import('ai');
@@ -193,6 +206,7 @@ async function agent({ taskKey, model, system, messages, tools = {}, maxSteps = 
   const result = await ai.generateText({
     model: languageModel || await _model(effModel), system: systemFor(effModel, system, cache),
     messages, tools: sdkTools, stopWhen, maxOutputTokens, maxRetries,
+    ...(cache !== false && providerOf(effModel) === 'anthropic' ? { prepareStep: ({ messages: sofar }) => ({ messages: rollCache(sofar) }) } : {}),
   });
   const usage = usageOf(result);
   const served = languageModel ? effModel : servedModel(result, effModel);
@@ -209,4 +223,4 @@ async function agent({ taskKey, model, system, messages, tools = {}, maxSteps = 
   return { text: (result.text || '').trim(), steps, usage, model: served, finishReason: result.finishReason || null, stopped };
 }
 
-module.exports = { generate, create, messages: { create }, extractFromDocument, agent, providerOf, usageOf, systemFor };
+module.exports = { generate, create, messages: { create }, extractFromDocument, agent, providerOf, usageOf, systemFor, rollCache };
