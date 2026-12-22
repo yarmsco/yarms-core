@@ -164,6 +164,9 @@ async function extractFromDocument({ taskKey, model, max_tokens = 2048, system, 
 // The conversation so far is cached too (2026-12-21): every step re-sends all of it, so on
 // Anthropic the last message carries a moving cache marker and the next step reads what came
 // before at ~10% of the input price. `cache: false` turns both off.
+// `lastWord` (2026-12-22): on the last step maxSteps allows, this text is added as a user
+// message, so a run out of steps answers with what it found instead of ending mid-lookup
+// with nothing. The tools stay as they were, which keeps the cached prefix.
 // Returns { text, steps: [{ text, calls: [{ name, input, output }] }], usage, model,
 // finishReason, stopped: 'answer' | 'steps' | 'stop' }.
 const EPHEMERAL = { type: 'ephemeral' };
@@ -176,7 +179,7 @@ function rollCache(messages) {
   });
 }
 
-async function agent({ taskKey, model, system, messages, tools = {}, maxSteps = 12, maxOutputTokens = 4000, stop = null, maxRetries = MAX_RETRIES, callType, cache, languageModel = null }) {
+async function agent({ taskKey, model, system, messages, tools = {}, maxSteps = 12, maxOutputTokens = 4000, stop = null, maxRetries = MAX_RETRIES, callType, cache, languageModel = null, lastWord = null }) {
   const effModel = await resolveModel(taskKey, model);
   const ai = await import('ai');
   const sdkTools = {};
@@ -203,10 +206,18 @@ async function agent({ taskKey, model, system, messages, tools = {}, maxSteps = 
     cache_creation_input_tokens: t.cache_creation_input_tokens + u.cache_creation_input_tokens,
   }), { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 });
   if (stop) stopWhen.push(({ steps }) => { const hit = Boolean(stop(soFar(steps), steps.length)); if (hit) stoppedByCaller = true; return hit; });
+  const rolls = cache !== false && providerOf(effModel) === 'anthropic';
+  const prepareStep = ({ messages: sofar, stepNumber }) => {
+    const last = lastWord && maxSteps > 1 && stepNumber === maxSteps - 1;
+    const next = last ? [...sofar, { role: 'user', content: [{ type: 'text', text: lastWord }] }] : sofar;
+    if (!rolls) return { messages: next };
+    // The marker stays on the last tool answer: that prefix is the one worth keeping.
+    return { messages: last ? [...rollCache(sofar), next[next.length - 1]] : rollCache(next) };
+  };
   const result = await ai.generateText({
     model: languageModel || await _model(effModel), system: systemFor(effModel, system, cache),
     messages, tools: sdkTools, stopWhen, maxOutputTokens, maxRetries,
-    ...(cache !== false && providerOf(effModel) === 'anthropic' ? { prepareStep: ({ messages: sofar }) => ({ messages: rollCache(sofar) }) } : {}),
+    ...(rolls || lastWord ? { prepareStep } : {}),
   });
   const usage = usageOf(result);
   const served = languageModel ? effModel : servedModel(result, effModel);

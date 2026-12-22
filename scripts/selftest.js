@@ -70,6 +70,10 @@ const { logger, llm, registry, signals } = require('..');
     check('agent(): stop() ends the run (a spend cap)', capped.stopped === 'stop' && capped.steps.length === 1);
     const looped = await llm.agent({ taskKey: 'yarms_core.selftest', model: 'claude-haiku-4-5', system: 's', messages: [{ role: 'user', content: 'go' }], tools, maxSteps: 3, languageModel: script([callTurn('c5', { key: 'a' })]) });
     check('agent(): maxSteps ends a run that never answers', looped.stopped === 'steps' && looped.steps.length === 3);
+    // lastWord: only the last step allowed is told to answer.
+    const lastMock = script([callTurn('c9', { key: 'a' }), callTurn('c10', { key: 'b' }), textTurn]);
+    const ended = await llm.agent({ taskKey: 'yarms_core.selftest', model: 'claude-haiku-4-5', system: 's', messages: [{ role: 'user', content: 'go' }], tools, maxSteps: 3, lastWord: 'Answer now.', languageModel: lastMock });
+    check('agent(): lastWord reaches the last step only, and it answers', ended.stopped === 'answer' && JSON.stringify(lastMock.doGenerateCalls.map((c) => JSON.stringify(c.prompt).includes('Answer now.'))) === '[false,false,true]');
     // The growing conversation is cached: each later step marks only its last message.
     const mock = script([callTurn('c6', { key: 'a' }), callTurn('c7', { key: 'b' }), textTurn]);
     await llm.agent({ taskKey: 'yarms_core.selftest', model: 'claude-haiku-4-5', system: 's', messages: [{ role: 'user', content: 'go' }], tools, languageModel: mock });
