@@ -257,7 +257,6 @@ folder and have to ask "why is this here" — either it's in the ledger, or it's
 |---|---|
 | `linkedin_refresh/` | Personal working scratch for a one-time GTM refresh; never a runtime dependency. |
 | `.claude/settings.local.json`, `.claude/scheduled_tasks.lock` | This machine's permission decisions and scheduler state; per-machine by definition, and a second machine must not inherit them. **Shared skills are versioned in `yarms-core/skills/`**; `.claude/skills/` holds generated pointers to them (a shared skill is part of the contract, not machine state). |
-| `yarms-biz-dev/` | **Parked** (JY, 2026-09-13): no outbound work is running, so it stays local by choice. It has no git remote, which means `draft-post.yml`'s daily 8am cron has never fired and its Dependabot config watches nothing — both are inert on purpose, not broken. Give it a remote when outbound restarts. |
 
 If something new lands locally and isn't on this list, that's the signal to either move it
 to the cloud or add a row here with the reason.
