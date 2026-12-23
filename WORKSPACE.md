@@ -71,8 +71,11 @@ through the router.
 > output, which is why they may call Claude Code directly rather than through the router.
 > The Build Agent's merge is gated in code, not by the model: the repos' free tests and a
 > second, read-only review must pass; database schema, secrets and deploy config wait for
-> JY's Merge button in #bugs-and-improvements. $5 a fix, $100 a month. Any new unattended
-> Claude Code use needs the same test, not these precedents.
+> JY's Merge button in #bugs-and-improvements. A build runs until it is done, carrying its
+> work from run to run; past $10 (and $100 a month) JY is asked (JY, 2026-12-23: "I'd rather
+> just build and then incur the cost with some guardrails"). A team member starts builds on
+> the close tasks they decide. Any new unattended Claude Code use needs the same test, not
+> these precedents.
 
 ---
 
