@@ -171,6 +171,14 @@ through the router.
    **data-event-driven** where possible (DB webhook → handler), not coupled to a
    single entry path. *(Reframed 2026-09-28, JY: "Slack is no longer the cockpit,
    its the Human in the Loop interface. The cockpit is the portal now.")*
+   - **Work goes through Yarm in the portal first, not the IDE** (JY, 2026-12-23: "it should
+     be the default rule that I want to accomplish as much as possible using the yarm agent
+     in the portal, not via IDE"). A client lookup, a question for JY, a decision or the next
+     step on a to-do goes into that to-do's Yarm conversation (or a Yarm chat), where he
+     finishes it. Claude Code is for building and repairing the system, and for what Yarm
+     cannot do yet; say which, and propose that ability as a tool in the portal's
+     `src/yarm/tools.js` so the next one runs there. A message Claude Code puts in a Yarm
+     conversation says it is from Claude Code, and never states a decision JY has not made.
    - **Never the same prompt in the portal and Slack** (JY, 2026-12-23: "It should be a
      reminder, not a double prompt"). What the portal shows waiting is counted in its side
      menu (Email, Slack, Month Close). A close task's conversation and its decisions live in
