@@ -72,8 +72,8 @@ through the router.
 > The Build Agent's merge is gated in code, not by the model: the repos' free tests and a
 > second, read-only review must pass; database schema, secrets and deploy config wait for
 > JY's Merge button in #bugs-and-improvements. A build runs until it is done, carrying its
-> work from run to run; past $10 (and $100 a month) JY is asked (JY, 2026-12-23: "I'd rather
-> just build and then incur the cost with some guardrails"). A team member starts builds on
+> work from run to run, with no spend limit (JY, 2026-12-25: "prioritize getting the jobs done
+> fast and well, then we can reconsider costs"). A team member starts builds on
 > the close tasks they decide. Any new unattended Claude Code use needs the same test, not
 > these precedents.
 
@@ -141,7 +141,11 @@ through the router.
    by itself, and in yarms_agents **each call site logs**; a new caller with no
    `usage_log` row is a bug (2026-11-02 found two). **Any reader of
    `usage_log` paginates** — PostgREST stops at 1,000 rows and October 2026 under-reported
-   ~40% because of it.
+   ~40% because of it. **Cost is JY's to see, not the team's, and stops no work** (JY,
+   2026-12-25: "prioritize getting the jobs done fast and well, then we can reconsider
+   costs. But that is something that I should be aware of. Not the team"): Yarm and the
+   Build Agent have no spend limit, and no price appears in a conversation, a build's
+   progress or Slack. He reads it in the portal's Usage tab and the `#usage` post.
 
 4. **Supabase data layer, security-first.**
    Dedicated Supabase project per system (blast-radius isolation). At project
