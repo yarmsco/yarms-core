@@ -1,11 +1,11 @@
 {
   "name": "yarms-core",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Yarms master rule stack — shared usage logging, registry-driven model routing, and signals for every Yarms client codebase.",
   "main": "src/index.js",
   "scripts": {
-    "test": "node scripts/selftest.js && node scripts/test-lifecycle.js && node scripts/test-check-docs.js",
+    "test": "node scripts/selftest.js && node scripts/test-lifecycle.js && node scripts/test-check-docs.js && node scripts/test-second-look.js",
     "test:live": "node scripts/selftest.js --live",
     "sync:workspace": "node scripts/sync-workspace-contract.js",
     "check:docs": "node scripts/check-docs.js",

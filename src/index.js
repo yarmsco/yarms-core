@@ -1,5 +1,5 @@
 // yarms-core — the master rule stack, shared by every Yarms client codebase.
-//   const { logger, llm, registry, signals, lifecycle } = require('yarms-core');
+//   const { logger, llm, registry, signals, lifecycle, secondLook } = require('yarms-core');
 //
 // See ARCHITECTURE.md. Runtime config comes from the consuming app's env
 // (USAGE_SUPABASE_*, provider API keys, YARMS_CLIENT); this package holds no secrets.
@@ -9,5 +9,6 @@ const llm = require('./llm');
 const registry = require('./registry');
 const signals = require('./signals');
 const lifecycle = require('./lifecycle');
+const secondLook = require('./secondLook');
 
-module.exports = { logger, llm, registry, signals, lifecycle };
+module.exports = { logger, llm, registry, signals, lifecycle, secondLook };
