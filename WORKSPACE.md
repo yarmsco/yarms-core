@@ -368,6 +368,8 @@ the ledger above with a reason, or it is a bug to fix.
   working correctly at all.")* Defaults are per task, set where the task names its model: **Claude Sonnet 4.6** is
   the router's fallback (yarms-core `llm` and Registry) and the default for brief and
   routine tasks (it out-rigored Gemini 2.5 Flash, catching a planted unverifiable fact);
+  **Claude Opus 5.6** runs Yarm, in the portal and in close task threads (JY, 2026-12-25: it passed
+  the PrompTax replay);
   **Claude Opus 4.8** is the default where judgment carries the output (in yarms_agents:
   model review, monthly report, invoicing, bookkeeping replies, bank-rec statements). The
   live list is the `*_MODEL` defaults in code, not this line.
