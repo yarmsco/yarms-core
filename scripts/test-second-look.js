@@ -19,5 +19,11 @@ const wrong = J({ verdict: 'wrong', problems: [{ claim: '$407.95 is owed', found
   assert.strictEqual(stuck.verdict, 'wrong'); assert.ok(/still not settled: \$407\.95 is New Jersey tax/.test(stuck.note), 'a disagreement is said, never hidden');
   const down = await secondLook({ brief: 'b', answer: '$1', check: never, redo: never });
   assert.strictEqual(down.verdict, 'failed'); assert.ok(/could not double-check/.test(down.note)); assert.strictEqual(down.answer, '$1');
+  // The check starts from the records the first one opened, and the message stays a size a model can hold.
+  const { trailOf } = require('../src/secondLook');
+  const t = trailOf([{ tool: 'read_cells', input: { id: 'f3' }, out: 'G36 = 477.30' }]);
+  assert.ok(t.includes('read_cells') && t.includes('f3') && t.includes('477.30'));
+  assert.ok(trailOf(Array.from({ length: 900 }, (_, n) => ({ tool: 'books', input: { n }, out: 'x'.repeat(5000) }))).length <= 60000);
+  await secondLook({ brief: 'b', answer: '$5', trail: () => t, check: async (m) => { assert.ok(m.includes('WHAT THEY LOOKED UP') && m.includes('477.30')); return J({ verdict: 'holds' }); }, redo: never });
   console.log('secondLook: passed');
 })().catch((e) => { console.error(e); process.exit(1); });

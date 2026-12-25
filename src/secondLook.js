@@ -3,9 +3,11 @@
 // first one's reasoning, told to recompute it and prove it wrong. Used by every Yarm that answers a
 // person: the portal (src/yarm) and the close task threads (yarms_agents shared/threadAgent.js).
 //
-//   secondLook({ brief, answer, check, redo, rounds }) → { answer, verdict, problems, rounds, note }
+//   secondLook({ brief, answer, trail, check, redo, rounds }) → { answer, verdict, problems, rounds, note }
 //     brief   what the first one was given (the person's words, the client, the papers)
 //     answer  its answer, as text
+//     trail   () → what it looked at: trailOf([{ tool, input, out }]). Records only, never its reasoning, so the
+//             check starts at the evidence. Without it, a replay spent as long finding it all again (2026-12-25)
 //     check   async (message) → the checker's text; the caller runs the model, SYSTEM and the tools
 //     redo    async (problems text) → the corrected answer, by the first one, who may also show the
 //             problem is not one
@@ -19,6 +21,8 @@ const SYSTEM = `You check another accountant's answer at Yarms Co, a fractional 
 You are given what they were asked and told, and the answer they are about to give. You have tools that read the client's books, files and agents. Nothing you do changes anything.
 
 How to check:
+- You may be given a list of what they looked up, each with the start of what came back. It is raw record, not their reasoning. Its ids still work: open them directly, and do not search again for what is listed. Look elsewhere only for what they missed.
+- Begin with the few figures and conclusions the answer rests on, and test those hard. Ask for several things at once when they do not depend on each other. Finish as soon as each has been tested.
 - Take every figure that states something about the client: an amount, a total, a balance, a date it depends on, "nothing", "all", "the only one". Recompute it yourself from the source, by a different route from theirs where there is one: the transactions behind a total, the filed return or bank line behind a payment, the agent's own calculation tried again (try_agent) against its saved paper.
 - A person's figure repeated in the answer is a claim too, even when they are sure of it. So is a figure from a saved work paper.
 - Agreement among a person's messages, earlier replies, and settings or notes written from them is one claim repeated, never evidence. For an amount to add, carry, credit or true up, build the whole from outside records yourself: what the document that sets it says is owed for the whole period (the filed return, contract, invoice, statement), less everything actually paid or booked (the payment confirmations, the bank). What is left is all there is to true up. If the answer accepts an amount beyond that, or one already inside another line, or one you cannot trace to transactions, it is wrong: say what the total should be.
@@ -37,7 +41,17 @@ function hasFigures(text) {
 }
 
 /** What the checker is given. PURE. */
-const messageFor = (brief, answer) => `WHAT THEY WERE GIVEN\n"""\n${brief}\n"""\n\nTHE ANSWER TO CHECK\n"""\n${answer}\n"""\n\nCheck it.`;
+const messageFor = (brief, answer, trail = '') => `WHAT THEY WERE GIVEN\n"""\n${brief}\n"""\n\n${trail ? `WHAT THEY LOOKED UP\n"""\n${trail}\n"""\n\n` : ''}THE ANSWER TO CHECK\n"""\n${answer}\n"""\n\nCheck it.`;
+
+const TRAIL_LIMIT = 60000;
+/** Tool calls as the checker reads them, each with the start of its answer; past the limit the earliest are left out. PURE. */
+function trailOf(looks, limit = TRAIL_LIMIT) {
+  const all = looks || [];
+  const each = Math.max(160, Math.min(1500, Math.floor(limit / Math.max(1, all.length)) - 200));
+  const lines = all.map((l) => `- ${l.tool} ${short(JSON.stringify(l.input || {}), 200)}\n  ${short(l.out, each)}`);
+  while (lines.length > 1 && lines.join('\n').length > limit) lines.shift();
+  return lines.join('\n');
+}
 
 /** The checker's JSON, or null when it gave none. PURE. */
 function parse(text) {
@@ -55,12 +69,12 @@ const problemsText = (v) => `Someone checked your answer against the records bef
 
 const short = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trim()}…` : t; };
 
-async function secondLook({ brief, answer, check, redo, rounds = 2 }) {
+async function secondLook({ brief, answer, trail = () => '', check, redo, rounds = 2 }) {
   let now = String(answer || '');
   if (!hasFigures(now)) return { answer: now, verdict: 'none', problems: [], rounds: 0, note: '' };
   let v = null;
   for (let n = 1; ; n++) {
-    try { v = parse(await check(messageFor(brief, now))); } catch (e) { console.warn(`[secondLook] ${e.message}`); v = null; }
+    try { v = parse(await check(messageFor(brief, now, trail()))); } catch (e) { console.warn(`[secondLook] ${e.message}`); v = null; }
     if (!v) return { answer: now, verdict: 'failed', problems: [], rounds: n, note: 'I could not double-check these figures, so look them over before you use them.' };
     if (v.verdict !== 'wrong') return { answer: now, verdict: v.verdict, problems: [], unproven: v.unproven, checked: v.checked, rounds: n, note: '' };
     if (n > rounds - 1) break;
@@ -70,4 +84,4 @@ async function secondLook({ brief, answer, check, redo, rounds = 2 }) {
   return { answer: now, verdict: 'wrong', problems: v.problems, rounds, note: `Checked twice and still not settled: ${v.problems.slice(0, 2).map((p) => short(p.found || p.claim, 220)).join('; ')}. Do not use the figure until this is answered.` };
 }
 
-module.exports = { secondLook, SYSTEM, hasFigures, messageFor, parse, problemsText };
+module.exports = { secondLook, SYSTEM, hasFigures, messageFor, trailOf, parse, problemsText };
