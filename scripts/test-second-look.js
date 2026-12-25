@@ -25,5 +25,8 @@ const wrong = J({ verdict: 'wrong', problems: [{ claim: '$407.95 is owed', found
   assert.ok(t.includes('read_cells') && t.includes('f3') && t.includes('477.30'));
   assert.ok(trailOf(Array.from({ length: 900 }, (_, n) => ({ tool: 'books', input: { n }, out: 'x'.repeat(5000) }))).length <= 60000);
   await secondLook({ brief: 'b', answer: '$5', trail: () => t, check: async (m) => { assert.ok(m.includes('WHAT THEY LOOKED UP') && m.includes('477.30')); return J({ verdict: 'holds' }); }, redo: never });
+  const { pace } = require('../src/pace');
+  let at = 0; const late = pace({ settle: 4, finish: 7, now: () => at });
+  assert.strictEqual(late(), ''); at = 5 * 60000; assert.ok(/could still change/.test(late())); at = 8 * 60000; assert.ok(/Answer now/.test(late()));
   console.log('secondLook: passed');
 })().catch((e) => { console.error(e); process.exit(1); });
