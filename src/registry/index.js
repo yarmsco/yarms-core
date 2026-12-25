@@ -8,7 +8,7 @@ const TTL_MS = Number(process.env.YARMS_REGISTRY_TTL_MS || 60000);
 const _cache = new Map(); // task_key -> { model, exp }
 
 // Resolve the model for a task: Registry override → caller fallback → lib default.
-async function resolveModel(taskKey, fallback = 'claude-sonnet-4-6') {
+async function resolveModel(taskKey, fallback = require('../models').SONNET) {
   if (!taskKey) return fallback;
   const hit = _cache.get(taskKey);
   if (hit && hit.exp > Date.now()) return hit.model || fallback;

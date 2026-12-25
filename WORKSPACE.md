@@ -43,7 +43,7 @@ This is the explicit, repeated preference: high quality is the point, not veloci
 |---|---|---|---|
 | Clients | Any laptop + GitHub org | — | Hold no state. Onboard = invite + clone. |
 | **Brain** | **Your agent code** | never swapped | The product. Calls the model *through the router*, never a vendor directly. |
-| **Model** | **Claude** (Sonnet 4.6 or Opus 4.8, chosen per task) via the **Vercel AI SDK** router | Gemini · GPT · any | Provider is a one-line change; the SDK normalizes the rest. Anthropic **prompt caching**: the router marks every system prompt cacheable (yarms-core `llm`, yarms_agents `modelClient`; `cache: false` opts out), so a repeat send costs ~10% of the input price. Keep the system prompt byte-identical across calls and put per-call data in the messages. *(Until 2026-11-18 only personal_os cached.)* Cost-route simple tasks to a cheaper tier by choice, task by task (see Model choice, below). |
+| **Model** | **Claude** (the current Sonnet or Opus, chosen per task) via the **Vercel AI SDK** router | Gemini · GPT · any | Provider is a one-line change; the SDK normalizes the rest. Anthropic **prompt caching**: the router marks every system prompt cacheable (yarms-core `llm`, yarms_agents `modelClient`; `cache: false` opts out), so a repeat send costs ~10% of the input price. Keep the system prompt byte-identical across calls and put per-call data in the messages. *(Until 2026-11-18 only personal_os cached.)* Cost-route simple tasks to a cheaper tier by choice, task by task (see Model choice, below). |
 | **Data** | **Supabase** (managed Postgres) | any Postgres host | Postgres + JSONB; Storage for documents. QB tokens live here too (row + locking) for the client agents. |
 | **Compute** | **Railway** | Render · Fly.io · VPS | Always-on services + **cron in code** (`node-cron` / Railway cron). Right shape for persistent Slack bots + long agent turns (serverless is *not* — ephemeral, time-limited). |
 
@@ -361,18 +361,14 @@ the ledger above with a reason, or it is a bug to fix.
   The auditor runs with no secrets but the model key, and cannot execute the code it reads.
   It complements the Code Review Agent; it does not replace it. Mechanics:
   `yarms-control-plane/src/security-audit/`.
-- **Model choice is a manual decision.** Every LLM call is tagged in `usage_log`, so spend
-  per task is always visible; moving a task to a cheaper tier is a one-line
-  Registry/`*_MODEL` change made by a person. *(The automated Model Efficiency Loop, a
-  weekly A/B "downgrade candidates" review to Slack, was removed 2026-11-02: JY, "not
-  working correctly at all.")* Defaults are per task, set where the task names its model: **Claude Sonnet 4.6** is
-  the router's fallback (yarms-core `llm` and Registry) and the default for brief and
-  routine tasks (it out-rigored Gemini 2.5 Flash, catching a planted unverifiable fact);
-  **Claude Opus 5.6** runs Yarm, in the portal and in close task threads (JY, 2026-12-25: it passed
-  the PrompTax replay);
-  **Claude Opus 4.8** is the default where judgment carries the output (in yarms_agents:
-  model review, monthly report, invoicing, bookkeeping replies, bank-rec statements). The
-  live list is the `*_MODEL` defaults in code, not this line.
+- **Always the most current model** (JY, 2026-12-25: "everything should default to the most current model usage
+  unless otherwise instructed across all of our work"). The current model of each tier is named once, in
+  `yarms-core/src/models.js` (`OPUS` where judgment carries the output, `SONNET` for brief and routine work,
+  `HAIKU` for bulk sorting); code reads `models.OPUS` behind its `*_MODEL` env var and never spells a model id. When
+  a release comes out, Claude moves that file, its `model_prices` row and the repos' pins, after each repo's live
+  checks pass on it (a new model can refuse a request the old one took). Which tier a task uses stays a person's
+  choice, task by task: every call is tagged in `usage_log`. *(The automated Model Efficiency Loop was removed
+  2026-11-02: JY, "not working correctly at all.")*
 - **A rule lives in the repo, never only in Claude's memory** (JY, 2026-12-09). Claude
   Code's memory notes sit on one laptop, unversioned, and **no running agent reads
   them**, so a rule recorded only there is followed by nobody and checked by nothing.

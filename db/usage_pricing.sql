@@ -46,6 +46,7 @@ insert into model_prices (model, input, output, cache_read, cache_write_5m, cach
   ('claude-opus-4-7',    5.00, 25.00, 0.50,   6.25, 10.00, 10, null, null, null),
   ('claude-opus-4-6',    5.00, 25.00, 0.50,   6.25, 10.00, 10, null, null, null),
   ('claude-opus-4-5',    5.00, 25.00, 0.50,   6.25, 10.00, 10, null, null, null),
+  ('claude-sonnet-5-6',  2.00, 10.00, 0.10,   2.50,  4.00, 10, null, null, null),
   ('claude-sonnet-5-5',  2.00, 10.00, 0.20,   2.50,  4.00, 10, null, null, null),
   ('claude-sonnet-5',    2.00, 10.00, 0.20,   2.50,  4.00, 10, null, null, null),
   ('claude-sonnet-4-6',  3.00, 15.00, 0.30,   3.75,  6.00, 10, null, null, null),

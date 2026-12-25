@@ -9,11 +9,12 @@
 //   create({ taskKey, model, max_tokens, system, messages }) → Anthropic-shaped drop-in
 //   agent({ taskKey, model, system, messages, tools, maxSteps, stop }) → a tool-using run
 //     think: 'low' … 'max' lets the model reason before each step. Opus 4.8 does not unless asked, so a run that has to
-//     judge evidence passes it, with maxOutputTokens to spare (it covers the thinking too).
+//     judge evidence passes it. maxOutputTokens is the answer's; room for the thinking is added (../models.js).
 // The AI SDK is ESM, loaded via a cached dynamic import().
 
 const { resolveModel } = require('../registry');
 const logger = require('../usage/logger');
+const { SONNET, room } = require('../models');
 
 // Retry budget for transient provider errors (429 / 500 / 529 Overloaded). ~5
 // spans ~60s of exponential backoff — enough to ride out a multi-batch
@@ -96,7 +97,7 @@ function servedModel(result, effModel) {
 // Every call below is logged into the current run (logger.startRun().scope()),
 // or as unattributed if there is none — callers never log model calls themselves.
 async function generate({ taskKey, model, system, prompt, webSearch = true, maxOutputTokens = 2000, maxRetries = MAX_RETRIES, callType, cache }) {
-  const effModel = await resolveModel(taskKey, model || 'claude-sonnet-4-6');
+  const effModel = await resolveModel(taskKey, model || SONNET);
   const { generateText, stepCountIs } = await _loadSdk();
 
   let tools;
@@ -110,7 +111,7 @@ async function generate({ taskKey, model, system, prompt, webSearch = true, maxO
 
   const res = await generateText({
     model: await _model(effModel), system: systemFor(effModel, system, cache), prompt, tools,
-    stopWhen: stepCountIs(5), maxOutputTokens, maxRetries,
+    stopWhen: stepCountIs(5), maxOutputTokens: room(effModel, maxOutputTokens), maxRetries,
   });
 
   const usage = usageOf(res);
@@ -128,9 +129,9 @@ async function generate({ taskKey, model, system, prompt, webSearch = true, maxO
 // Returns { model, content:[{type:'text',text}], usage:{ input_tokens, ... } } so
 // existing call sites + logger.logClaudeCall() need no changes.
 async function create({ taskKey, model, max_tokens = 4096, system, messages, maxRetries = MAX_RETRIES, callType, cache }) {
-  const effModel = await resolveModel(taskKey, model || 'claude-sonnet-4-6');
+  const effModel = await resolveModel(taskKey, model || SONNET);
   const { generateText } = await _loadSdk();
-  const result = await generateText({ model: await _model(effModel), system: systemFor(effModel, system, cache), messages, maxOutputTokens: max_tokens, maxRetries });
+  const result = await generateText({ model: await _model(effModel), system: systemFor(effModel, system, cache), messages, maxOutputTokens: room(effModel, max_tokens), maxRetries });
   const usage = usageOf(result);
   const served = servedModel(result, effModel);
   await logger.record({ model: served, usage, callType, taskKey });
@@ -143,12 +144,12 @@ async function create({ taskKey, model, max_tokens = 4096, system, messages, max
 
 // Document/vision extraction (e.g. a PDF) via the AI SDK's unified file part.
 async function extractFromDocument({ taskKey, model, max_tokens = 2048, system, fileBuffer, mediaType = 'application/pdf', userText, maxRetries = MAX_RETRIES, callType, cache }) {
-  const effModel = await resolveModel(taskKey, model || 'claude-sonnet-4-6');
+  const effModel = await resolveModel(taskKey, model || SONNET);
   const { generateText } = await _loadSdk();
   const result = await generateText({
     model: await _model(effModel), system: systemFor(effModel, system, cache),
     messages: [{ role: 'user', content: [{ type: 'file', data: fileBuffer, mediaType }, { type: 'text', text: userText }] }],
-    maxOutputTokens: max_tokens, maxRetries,
+    maxOutputTokens: room(effModel, max_tokens), maxRetries,
   });
   const usage = usageOf(result);
   const served = servedModel(result, effModel);
@@ -218,7 +219,7 @@ async function agent({ taskKey, model, system, messages, tools = {}, maxSteps = 
   };
   const result = await ai.generateText({
     model: languageModel || await _model(effModel), system: systemFor(effModel, system, cache),
-    messages, tools: sdkTools, stopWhen, maxOutputTokens, maxRetries,
+    messages, tools: sdkTools, stopWhen, maxOutputTokens: room(effModel, maxOutputTokens), maxRetries,
     ...(think && providerOf(effModel) === 'anthropic' ? { providerOptions: { anthropic: { thinking: { type: 'adaptive' }, effort: think } } } : {}),
     ...(rolls || lastWord ? { prepareStep } : {}),
   });
