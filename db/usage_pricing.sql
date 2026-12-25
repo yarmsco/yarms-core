@@ -39,6 +39,7 @@ create table if not exists model_prices (
 insert into model_prices (model, input, output, cache_read, cache_write_5m, cache_write_1h, web_search_per_1k, long_threshold, long_multiplier, note) values
   ('claude-fable-5-1',  10.00, 50.00, 0.25,  12.50, 20.00, 10, null, null, null),
   ('claude-fable-5',    10.00, 50.00, 1.00,  12.50, 20.00, 10, null, null, null),
+  ('claude-opus-5-6',    4.00, 20.00, 0.20,   5.00,  8.00, 10, null, null, null),
   ('claude-opus-5-5',    4.00, 20.00, 0.20,   5.00,  8.00, 10, null, null, null),
   ('claude-opus-5',      5.00, 25.00, 0.50,   6.25, 10.00, 10, null, null, null),
   ('claude-opus-4-8',    5.00, 25.00, 0.50,   6.25, 10.00, 10, null, null, null),

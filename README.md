@@ -47,6 +47,8 @@ const job = await llm.agent({ taskKey: 'yarms_portal.email_worker', system, mess
 await signals.recordFinding({ type: 'improvement', agent: 'brief', title: '...', detail: '...' });
 ```
 
+`secondLook` (`src/secondLook.js`, 2026-12-25): a second reader recomputes the figures in an answer and tries to prove them wrong before a person sees it; the caller gives it read-only tools and shows its `note`. `llm.agent({ think: 'high' })` lets the model reason before each step: Opus 4.8 does not unless asked.
+
 Set `YARMS_CLIENT` once per repo so logs/signals are attributed without repeating it.
 
 ## Runtime env (provided by the consuming app)

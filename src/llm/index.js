@@ -8,6 +8,8 @@
 //   generate({ taskKey, model, system, prompt, webSearch })  → { text, model, tokens }
 //   create({ taskKey, model, max_tokens, system, messages }) → Anthropic-shaped drop-in
 //   agent({ taskKey, model, system, messages, tools, maxSteps, stop }) → a tool-using run
+//     think: 'low' … 'max' lets the model reason before each step. Opus 4.8 does not unless asked, so a run that has to
+//     judge evidence passes it, with maxOutputTokens to spare (it covers the thinking too).
 // The AI SDK is ESM, loaded via a cached dynamic import().
 
 const { resolveModel } = require('../registry');
@@ -179,7 +181,7 @@ function rollCache(messages) {
   });
 }
 
-async function agent({ taskKey, model, system, messages, tools = {}, maxSteps = 12, maxOutputTokens = 4000, stop = null, maxRetries = MAX_RETRIES, callType, cache, languageModel = null, lastWord = null }) {
+async function agent({ taskKey, model, system, messages, tools = {}, maxSteps = 12, maxOutputTokens = 4000, stop = null, maxRetries = MAX_RETRIES, callType, cache, languageModel = null, lastWord = null, think = null }) {
   const effModel = await resolveModel(taskKey, model);
   const ai = await import('ai');
   const sdkTools = {};
@@ -217,6 +219,7 @@ async function agent({ taskKey, model, system, messages, tools = {}, maxSteps = 
   const result = await ai.generateText({
     model: languageModel || await _model(effModel), system: systemFor(effModel, system, cache),
     messages, tools: sdkTools, stopWhen, maxOutputTokens, maxRetries,
+    ...(think && providerOf(effModel) === 'anthropic' ? { providerOptions: { anthropic: { thinking: { type: 'adaptive' }, effort: think } } } : {}),
     ...(rolls || lastWord ? { prepareStep } : {}),
   });
   const usage = usageOf(result);
