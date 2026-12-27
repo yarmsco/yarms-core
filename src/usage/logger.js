@@ -31,6 +31,7 @@
 //     trigger), so a new model or a price change is one row there, not an edit to
 //     every logger — the drift that kept breaking this.
 
+const crypto = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
 const { usageDb } = require('../db');
 
@@ -113,7 +114,7 @@ const _scope = new AsyncLocalStorage();
 
 function startRun({ client, agent, label }, { writeRows = _persistRows } = {}) {
   if (!client || !agent) throw new Error('startRun needs both client and agent');
-  const ctx = { client, agent, label: label || null, runId: `${client}_${label || agent}_${Date.now()}`, startedAt: new Date().toISOString() };
+  const ctx = { client, agent, label: label || null, runId: `${client}_${label || agent}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`, startedAt: new Date().toISOString() };
   const calls = [];
   let qbCalls = 0;
   let finished = false;
