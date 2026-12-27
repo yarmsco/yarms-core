@@ -136,6 +136,9 @@ function startRun({ client, agent, label }, { writeRows = _persistRows } = {}) {
 
     incrementQBCall() { qbCalls++; },
 
+    // Wait for the call rows written so far, without recording completion.
+    drain() { return write.drain(); },
+
     // The run row. Only work that completed calls this; the database sums its
     // call rows for the cost.
     async finish() {
@@ -192,7 +195,7 @@ async function withRun(ctx, fn, opts) {
     await run.finish();
     return out;
   } catch (err) {
-    await run.finish();
+    await run.drain();   // the calls cost money; the run row would say it completed
     throw err;
   }
 }
