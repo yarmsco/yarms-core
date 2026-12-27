@@ -39,7 +39,7 @@ the commit above.
   not apply `AI-AND-LLM.md` to a target that calls a model, seed its units now as current
   work. (Portal run-2 inherited run-1's plan and audited no model surface at all.)
 - **Findings, not fixes.** The audit changes nothing. A confirmed finding's fix goes through
-  the Code Review Agent's **approval** lane, never the auto lane: a security fix is never a
+  the portal's approval queue, never merged by itself: a security fix is never a
   change that "cannot change a business output".
 
 ## Known limitation: Windows

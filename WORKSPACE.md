@@ -338,14 +338,12 @@ the ledger above with a reason, or it is a bug to fix.
   deliberately left ungrouped: read the changelog before taking one.
 - **Continuous code review: the Code Review Agent** (a weekly `yarms-control-plane` loop
   on GitHub Actions, since 2026-09-28; it replaced the local "audit agent"). Every org repo
-  except NYFTA and personal_os is reviewed each week, and every fix it finds becomes a PR. **Two lanes:** a fix
-  that cannot change a business output (what a client or the business receives) is merged by
-  the agent once CI passes; anything that could change one waits for your Approve in the
-  portal's Human in the loop queue. **Rules decide the lane, not the model.** A per-repo
-  safe list of paths is the only way into the auto lane, and anything unlisted waits for
-  approval. It is the one deliberate exception to "it proposes; you decide", and it exists
-  because a finding nobody has time to apply is just a note. Full rules:
-  `yarms-core/ARCHITECTURE.md` §3.
+  except NYFTA and personal_os is reviewed each week. A second agent that did not write a fix checks it with every
+  repo in view, and the repo's tests run; a problem goes back to its author, up to three rounds; **what passes merges by
+  itself** and one post in #yarms-bugs says what changed (JY, 2026-12-27: "I am going to approve them all anyway so id
+  rather just get a notification that 16 updates were made and heres what they were"). Only database schema, secrets and
+  deploy config wait for his Approve in the portal, the same line the Build Agent draws. Mechanics:
+  `yarms-control-plane/CLAUDE.md`.
 - **Security Audit** (a weekly `yarms-control-plane` loop on GitHub Actions, since
   2026-10-28). Cloudflare's open-source `security-audit` skill, vendored unchanged at a
   pinned commit in `yarms-core/skills/security-audit/` (our rules: `YARMS.md` there), run
@@ -356,8 +354,7 @@ the ledger above with a reason, or it is a bug to fix.
   expense for a code base that isn't fraught with access points. Maybe as we grow").
   Runs build on each other through `security_audit_runs`, so a repo that has not changed is
   cheap to recheck. The audit changes nothing itself: a **confirmed** finding becomes a fix
-  PR in the **approval** lane, never the auto lane, and waits in the same portal queue as
-  Code Review fixes. A finding the source cannot settle goes to Slack as a question.
+  PR that always waits for JY's Approve in the portal, never merged by itself. A finding the source cannot settle goes to Slack as a question.
   The auditor runs with no secrets but the model key, and cannot execute the code it reads.
   It complements the Code Review Agent; it does not replace it. Mechanics:
   `yarms-control-plane/src/security-audit/`.

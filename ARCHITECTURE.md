@@ -61,34 +61,23 @@ has the **same shape — read signal → draft → Slack review → write back o
 
 | Loop | Reads | Produces |
 |---|---|---|
-| **Code Review Agent** (weekly; replaces the local audit agent) | each org repo's stable code, except NYFTA and personal_os | a fix per finding, each on its own PR, sorted into one of two lanes (below) → `findings`, one weekly post in #yarms-bugs (bugs + improvements sections), and the portal's Human in the loop queue |
+| **Code Review Agent** (weekly; replaces the local audit agent) | each org repo's stable code, except NYFTA and personal_os | fixes, each checked by a second agent and the repo's tests, merged as one PR per repo → `findings` and one weekly post in #yarms-bugs saying what changed |
 | **Daily build report** | git activity (GitHub API) + roadmap | per-repo "shipped" summary + open roadmap → Slack, and one row/day → `build_log` table (build-in-public narrative reserved, not yet generated) |
-| **Security Audit** (weekly; one most-overdue repo per run) | a repo's code, via the vendored `security-audit` skill | confirmed finding → fix PR in the approval lane (portal Human in the loop queue); unsettled → a Slack question |
+| **Security Audit** (weekly; one most-overdue repo per run) | a repo's code, via the vendored `security-audit` skill | confirmed finding → fix PR that waits for approval (portal Human in the loop queue); unsettled → a Slack question |
 | **Docs check** (weekly) | every repo's docs (`scripts/check-docs.js`) | a #yarms-bugs post only when something fails |
 
 All run on GitHub Actions in `yarms-control-plane` (its CLAUDE.md has the schedules).
 
-**A loop never auto-applies anything that can change a business output.** It proposes; a
-human approves (in the portal's Human in the loop queue, or a Slack question); then it
-writes the Registry / doc / merge.
+**What a loop may merge by itself.** Two loops merge their own code: the Code Review Agent (JY, 2026-12-27) and the
+Build Agent (2026-12-11), on the same rule, held in code and never left to the model that wrote the change:
+- **A second agent that did not write it** finds no problem, reading every repo for whatever depends on the change, and
+  **the repo's own tests pass**. The Code Review Agent sends a problem back to the author, up to three rounds; what
+  still has one is reported, never merged.
+- **Database schema, secrets and deploy config always wait for JY**, and so does every Security Audit fix.
+- **Merges are batched**, one PR per repo in one quiet window a week, because every push to `main` redeploys Railway.
 
-**The one exception is the Code Review Agent's auto-fix lane** (JY, 2026-09-28): a fix
-that cannot change what a client or the business receives is merged by the agent, after
-CI passes, and reported afterwards. Everything else is a PR that waits for a human. The
-lanes are decided by rules, never by the model:
-- **A path decides the lane.** Each repo's safe list names the paths whose changes cannot
-  reach an output (tests, internal tooling, docs that aren't client-facing). A fix touching
-  *any* path not on the list goes to approval, and so does one with no list at all. An
-  unknown path is a business path.
-- **The model can escalate, never de-escalate.** It may send a safe-path fix to approval;
-  it cannot move a business-path fix into the auto lane.
-- **Always approval, whatever the path:** schema/migrations, secrets and env, workflow
-  files, dependency majors, and anything in a client-facing prompt or template.
-- **Merges are batched** to one quiet window per repo per week, because every push to
-  `main` redeploys Railway and a redeploy kills in-flight agent runs.
-
-Widening the auto lane is a one-line safe-list change, made by a person, reviewed like any
-other: the lane grows from evidence, not from the model's confidence.
+Everything else a loop finds is proposed: a human approves in the portal or answers a Slack question, then it writes
+the Registry or the doc. *(Until 2026-12-27 a per-repo safe list of paths decided which review fixes could merge.)*
 
 ## The contract layer (stays in `CLAUDE.md`)
 The root `C:\Build_Things!\CLAUDE.md` remains the **human contract** — the pure standards
