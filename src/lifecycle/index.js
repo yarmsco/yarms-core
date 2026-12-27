@@ -157,7 +157,11 @@ function create({
         return undefined;
       }
       const r = fn(...args);
-      if (r && typeof r.then === 'function') track(r, label);
+      if (r && typeof r.then === 'function') {
+        track(r, label);
+        // track() handles the rejection, so without this a failed job leaves no trace.
+        r.then(undefined, (e) => warn(`${label} failed: ${(e && e.message) || e}`));
+      }
       else if (!warned.has(label)) {
         warned.add(label);
         warn(`${label} returned no promise, so a shutdown cannot wait for it — return the work from the callback`);
