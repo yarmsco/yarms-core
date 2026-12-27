@@ -113,7 +113,7 @@ function create({
   const work = new Map();       // id → { label, since }
   const busy = new Map();       // name → () => [label]
   const hooks = [];
-  const due = new Map();        // job label → () => void, jobs that came due without the lease
+  const due = new Map();        // guarded job → () => void, jobs that came due without the lease
   const warned = new Set();
   let seq = 0;
   let draining = false;
@@ -152,12 +152,16 @@ function create({
     const run = (...args) => {
       if (draining) { say(`skipped ${label}: shutting down, the next process runs it`); return undefined; }
       if (!holding) {
-        if (!due.has(label)) say(`${label} came due while ${waitingOn || 'another process'} holds the lease; it runs once the lease is ours`);
-        due.set(label, () => run(...args));
+        if (!due.has(run)) say(`${label} came due while ${waitingOn || 'another process'} holds the lease; it runs once the lease is ours`);
+        due.set(run, () => run(...args));   // by job, not label: jobs scheduled in a loop share a label
         return undefined;
       }
       const r = fn(...args);
-      if (r && typeof r.then === 'function') track(r, label);
+      if (r && typeof r.then === 'function') {
+        track(r, label);
+        // track() handles the rejection, so without this a failed job leaves no trace.
+        r.then(undefined, (e) => warn(`${label} failed: ${(e && e.message) || e}`));
+      }
       else if (!warned.has(label)) {
         warned.add(label);
         warn(`${label} returned no promise, so a shutdown cannot wait for it — return the work from the callback`);

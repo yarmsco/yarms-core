@@ -31,6 +31,7 @@
 //     trigger), so a new model or a price change is one row there, not an edit to
 //     every logger — the drift that kept breaking this.
 
+const crypto = require('crypto');
 const { AsyncLocalStorage } = require('async_hooks');
 const { usageDb } = require('../db');
 
@@ -84,8 +85,9 @@ function _toRow(e) {
 async function _persistRows(entries) {
   const d = usageDb();
   if (!d) { console.warn('[yarms-core/usage] USAGE_SUPABASE_* not set — usage not logged'); return; }
+  const sentNewColumns = !_newColumnsMissing;   // this insert's own state: another may set the flag while it is in flight
   let { error } = await d.from('usage_log').insert(entries.map(_toRow));
-  if (error && !_newColumnsMissing && NEW_COLUMNS.some((c) => String(error.message).includes(c))) {
+  if (error && sentNewColumns && NEW_COLUMNS.some((c) => String(error.message).includes(c))) {
     _newColumnsMissing = true;
     console.warn('[yarms-core/usage] usage_log lacks the db/usage_pricing.sql columns — writing without them');
     ({ error } = await d.from('usage_log').insert(entries.map(_toRow)));
@@ -113,7 +115,11 @@ const _scope = new AsyncLocalStorage();
 
 function startRun({ client, agent, label }, { writeRows = _persistRows } = {}) {
   if (!client || !agent) throw new Error('startRun needs both client and agent');
-  const ctx = { client, agent, label: label || null, runId: `${client}_${label || agent}_${Date.now()}`, startedAt: new Date().toISOString() };
+  // The random part keeps runs started in the same millisecond apart. Date.now()
+  // must stay the LAST underscore-separated segment: the portal's run history
+  // (src/agents/runHistory.js startedAtFrom) reads the start time off the tail.
+  const runId = `${client}_${label || agent}_${crypto.randomBytes(3).toString('hex')}_${Date.now()}`;
+  const ctx = { client, agent, label: label || null, runId, startedAt: new Date().toISOString() };
   const calls = [];
   let qbCalls = 0;
   let finished = false;
@@ -135,6 +141,9 @@ function startRun({ client, agent, label }, { writeRows = _persistRows } = {}) {
     },
 
     incrementQBCall() { qbCalls++; },
+
+    // Wait for the call rows written so far, without recording completion.
+    drain() { return write.drain(); },
 
     // The run row. Only work that completed calls this; the database sums its
     // call rows for the cost.
@@ -192,7 +201,7 @@ async function withRun(ctx, fn, opts) {
     await run.finish();
     return out;
   } catch (err) {
-    await run.finish();
+    await run.drain();   // the calls cost money; the run row would say it completed
     throw err;
   }
 }
