@@ -63,11 +63,12 @@ through the router.
 > brain, behind the router, *swappable*; (2) **Claude Code** — the dev tool used to *build*
 > the stack, not part of the runtime.
 >
-> **Claude Code runs unattended in two places, both on the dev-tool side of that line:**
-> the **Security Audit** (below), which inspects our own code and produces findings, and
+> **Claude Code runs unattended in three places, all on the dev-tool side of that line:**
+> the **Security Audit** (below), which inspects our own code and produces findings,
+> the **Code Review Agent**'s second agent (2026-12-27), which reads its fixes and changes nothing, and
 > the **Build Agent** (2026-12-11, `yarms-control-plane` `build-fix.yml`), which writes a
 > fix JY already approved in the portal (JY: "if anything is marked as do or fix, it should
-> actually just run"). Both work on our own code, serve no client and produce no business
+> actually just run"). All work on our own code, serve no client and produce no business
 > output, which is why they may call Claude Code directly rather than through the router.
 > The Build Agent's merge is gated in code, not by the model: the repos' free tests and a
 > second, read-only review must pass; database schema, secrets and deploy config wait for
