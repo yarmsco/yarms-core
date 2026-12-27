@@ -166,7 +166,7 @@ function reportDrift(root) {
   // Say WHICH way it drifted — the fix differs. A copy that is merely stale is
   // regenerated and nothing is lost; a copy somebody edited by hand holds changes
   // that the next sync would silently overwrite, and those have to move first.
-  if (actual) {
+  if (actual && actual !== expected) {
     const canonicalBody = expected.slice(expected.indexOf(BANNER_END));
     const copyBody = actual.slice(actual.indexOf(BANNER_END));
     console.error(copyBody === canonicalBody
