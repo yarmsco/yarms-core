@@ -84,8 +84,9 @@ function _toRow(e) {
 async function _persistRows(entries) {
   const d = usageDb();
   if (!d) { console.warn('[yarms-core/usage] USAGE_SUPABASE_* not set — usage not logged'); return; }
+  const sentNewColumns = !_newColumnsMissing;   // this insert's own state: another may set the flag while it is in flight
   let { error } = await d.from('usage_log').insert(entries.map(_toRow));
-  if (error && !_newColumnsMissing && NEW_COLUMNS.some((c) => String(error.message).includes(c))) {
+  if (error && sentNewColumns && NEW_COLUMNS.some((c) => String(error.message).includes(c))) {
     _newColumnsMissing = true;
     console.warn('[yarms-core/usage] usage_log lacks the db/usage_pricing.sql columns — writing without them');
     ({ error } = await d.from('usage_log').insert(entries.map(_toRow)));
