@@ -35,6 +35,7 @@ const out = await logger.withRun({ client: 'yarms_portal', agent: 'brief', label
     system, prompt, webSearch: true, callType: 'brief',
   }));
 // or: const run = logger.startRun({...}); await run.scope(fn); await run.finish();
+// Reading the reply as JSON? Pass `schema` (a JSON Schema object): the provider holds the reply to it.
 
 // 1b) a tool-using agent: the model calls your tools until it answers, maxSteps,
 //     or your stop(usage) says so (a spend cap: price it from model_prices, not here)

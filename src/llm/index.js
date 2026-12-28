@@ -5,7 +5,7 @@
 // The model for a call is resolved from the Registry by `taskKey` (falling back to
 // the caller's `model` / *_MODEL env), so a task's model can be changed centrally
 // with one Registry row. Two surfaces:
-//   generate({ taskKey, model, system, prompt, webSearch })  → { text, model, tokens }
+//   generate({ taskKey, model, system, prompt, webSearch, schema })  → { text, model, tokens, finishReason }
 //   create({ taskKey, model, max_tokens, system, messages }) → Anthropic-shaped drop-in
 //   agent({ taskKey, model, system, messages, tools, maxSteps, stop }) → a tool-using run
 //     think: 'low' … 'max' lets the model reason before each step. Opus 4.8 does not unless asked, so a run that has to
@@ -29,7 +29,7 @@ let _sdk = null;
 async function _loadSdk() {
   if (!_sdk) {
     const ai = await import('ai');
-    _sdk = { generateText: ai.generateText, stepCountIs: ai.stepCountIs };
+    _sdk = { generateText: ai.generateText, stepCountIs: ai.stepCountIs, Output: ai.Output, jsonSchema: ai.jsonSchema };
   }
   return _sdk;
 }
@@ -93,12 +93,27 @@ function servedModel(result, effModel) {
   return steps[steps.length - 1]?.response?.modelId || result.response?.modelId || effModel;
 }
 
+// A reply held to a JSON Schema by the provider, not by asking for "JSON only" (2026-12-28: a misplaced
+// bracket in one reply stopped the Month Close Review). The mode is named because the SDK's default, 'auto',
+// uses the provider's own enforcement only for model ids it knows, and silently falls back to a tool call for
+// a newer one. The SDK's own parse is skipped: it throws, which would lose the call's usage and its text. The
+// caller parses `text` and checks finishReason ('length' = cut off, which no schema prevents).
+function schemaArgs(sdk, effModel, schema) {
+  if (!schema) return {};
+  return {
+    output: { ...sdk.Output.object({ schema: sdk.jsonSchema(schema) }), parseCompleteOutput: async ({ text }) => text },
+    ...(providerOf(effModel) === 'anthropic' ? { providerOptions: { anthropic: { structuredOutputMode: 'outputFormat' } } } : {}),
+  };
+}
+
 // Research/one-shot call with optional web search + registry routing.
 // Every call below is logged into the current run (logger.startRun().scope()),
 // or as unattributed if there is none — callers never log model calls themselves.
-async function generate({ taskKey, model, system, prompt, webSearch = true, maxOutputTokens = 2000, maxRetries = MAX_RETRIES, callType, cache }) {
+// `schema` (a JSON Schema object): the reply is constrained to it (schemaArgs above).
+async function generate({ taskKey, model, system, prompt, webSearch = true, maxOutputTokens = 2000, maxRetries = MAX_RETRIES, callType, cache, schema = null, languageModel = null }) {
   const effModel = await resolveModel(taskKey, model || SONNET);
-  const { generateText, stepCountIs } = await _loadSdk();
+  const sdk = await _loadSdk();
+  const { generateText, stepCountIs } = sdk;
 
   let tools;
   if (providerOf(effModel) === 'google') {
@@ -110,15 +125,16 @@ async function generate({ taskKey, model, system, prompt, webSearch = true, maxO
   }
 
   const res = await generateText({
-    model: await _model(effModel), system: systemFor(effModel, system, cache), prompt, tools,
+    model: languageModel || await _model(effModel), system: systemFor(effModel, system, cache), prompt, tools,
     stopWhen: stepCountIs(5), maxOutputTokens: room(effModel, maxOutputTokens), maxRetries,
+    ...schemaArgs(sdk, effModel, schema),
   });
 
   const usage = usageOf(res);
   const served = servedModel(res, effModel);
   await logger.record({ model: served, usage, callType, taskKey });
   return {
-    text: (res.text || '').trim(), model: served, usage,
+    text: (res.text || '').trim(), model: served, usage, finishReason: res.finishReason || null,
     inputTokens: usage.input_tokens, outputTokens: usage.output_tokens,
     cacheReadTokens: usage.cache_read_input_tokens, cacheWriteTokens: usage.cache_creation_input_tokens,
     webSearchRequests: usage.server_tool_use.web_search_requests,

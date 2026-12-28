@@ -84,6 +84,25 @@ const { logger, llm, registry, signals } = require('..');
     check('agent(): no Anthropic marker for another provider', !JSON.stringify(plainMock.doGenerateCalls.map((c) => c.prompt)).includes('cacheControl'));
   }
 
+  // generate({ schema }): what is sent, checked on the request itself (no network: fetch is replaced).
+  {
+    const schema = { type: 'object', properties: { word: { type: 'string' } }, required: ['word'] };
+    const { createAnthropic } = await import('@ai-sdk/anthropic');
+    const { SONNET } = require('../src/models');
+    const ask = async (text, stop_reason, extra = {}) => {
+      let body = null;
+      const fetch = async (_url, req) => { body = JSON.parse(req.body); return new Response(JSON.stringify({ type: 'message', id: 'm', model: SONNET, role: 'assistant', content: [{ type: 'text', text }], stop_reason, stop_sequence: null, usage: { input_tokens: 11, output_tokens: 7 } }), { headers: { 'content-type': 'application/json' } }); };
+      const out = await llm.generate({ taskKey: 'yarms_core.selftest', model: SONNET, system: 's', prompt: 'go', webSearch: false, languageModel: createAnthropic({ apiKey: 'x', fetch })(SONNET), ...extra });
+      return { body, out };
+    };
+    const good = await ask('{"word":"ok"}', 'end_turn', { schema });
+    check('generate({ schema }): the current model is held to it by the provider, not by a tool', good.body.output_config?.format?.type === 'json_schema' && !good.body.tools && good.out.text === '{"word":"ok"}');
+    const cut = await ask('{"word":"o', 'max_tokens', { schema });
+    check('generate({ schema }): a cut-off reply comes back with its text, usage and reason', cut.out.text === '{"word":"o' && cut.out.outputTokens === 7 && cut.out.finishReason === 'length');
+    const plain = await ask('hello', 'end_turn');
+    check('generate(): no schema, nothing added', !plain.body.output_config && plain.out.text === 'hello');
+  }
+
   const live = process.argv.includes('--live');
   if (live && process.env.ANTHROPIC_API_KEY) {
     const out = await logger.withRun({ client: 'yarms_core', agent: 'selftest', label: 'selftest' }, () => llm.generate({
