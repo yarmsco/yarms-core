@@ -169,7 +169,9 @@ through the router.
    state and ends with ✅ and one line saying what was done (JY, 2026-12-01; mechanics
    in `yarms_agents/AGENT_STANDARDS.md` §5); and the **named report channels a client
    reads** (cash balances, receivables, expense compliance, listed in
-   `yarms_agents/CLAUDE.md`). Any other status or reporting belongs in the portal.
+   `yarms_agents/CLAUDE.md`). Any other status or reporting belongs in the portal. **JY's direct
+   messages with Yarm are a conversation, not a notice** (JY, 2026-12-29: "that way I can use slack on
+   my phone"): the portal's Yarm answers what he writes there, and its steps are decided there.
    **Yarm** = business bot (JY, 2026-11-24: "the
    bot is called Yarm, not Yarmy"); **Covey** =
    personal-OS bot (separate bots, same workspace). Notifications are
