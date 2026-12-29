@@ -403,6 +403,9 @@ the ledger above with a reason, or it is a bug to fix.
   cell. Run those checks on the saved file, reopened, never on the open workbook: Excel
   opens a file Google Drive is still syncing as read-only and silently drops the save.
   Never send one tab copied out of a working model: its formulas point back at the model.
+  **Formulas only when asked for** (JY, 2026-12-29: "Yarm should be able to build spreadsheets with formulas"): on that
+  file's own cells, none reaching another file, and each that covers a figure comes to it to the cent (portal
+  `src/comms/worker/formulas.js`).
 - **Git: one worktree per session** (JY, 2026-12-09, after three pushes in a day carried
   another session's commits and deployed them). A Claude session that will commit to a repo
   works in its own worktree: `EnterWorktree` (or `git -C <repo> worktree add
